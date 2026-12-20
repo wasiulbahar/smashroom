@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { makeStyle, detectGPU, canvasTex } from './style.js?v=28';
-import { SCENES } from './scenes.js?v=28';
-import { createItems, DEFS } from './items.js?v=28';
-import * as A from './audio.js?v=28';
-import { preloadItemModels } from './models.js?v=28';
-import { createClayFigure, preloadClayBody } from './clay.js?v=28';
-import { createReplay } from './replay.js?v=28';
-import { clayBody } from './clay.js?v=28';
+import { makeStyle, detectGPU, canvasTex } from './style.js?v=29';
+import { SCENES } from './scenes.js?v=29';
+import { createItems, DEFS } from './items.js?v=29';
+import * as A from './audio.js?v=29';
+import { preloadItemModels } from './models.js?v=29';
+import { createClayFigure, preloadClayBody } from './clay.js?v=29';
+import { createReplay } from './replay.js?v=29';
+import { clayBody } from './clay.js?v=29';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -82,7 +82,7 @@ function build() {
   room = def.build({ scene, world, S, items: I });
   world.gravity.set(0, room.gravity ?? -9.82, 0); // the space station floats
   { // light budget: below High quality only the strongest few point and spot lights stay on (each one costs on every pixel)
-    const cap = S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
+    const cap = vr.on ? 4 : S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
     ls.sort((a, b) => b.intensity - a.intensity).slice(cap).forEach(l => { l.visible = false; }); }
   figure = room.clay ? createClayFigure({ scene, world, S, items: I, ...room.clay, onLoose: c => I.chunks.push(c) }) : null;
   S.setup(scene, camera, def);
@@ -91,7 +91,7 @@ function build() {
   I.batch(room.pool, room.slots, opts.gm === 'build' ? 10 : batchSize());
   applyWords(); fireworks = []; fwT = 0; room.extra = []; broken = 0; fires = []; fireSnd?.stop(); fireSnd = null; fireLight = null; toys = 0; jumpT = 0; floorHits = []; basement = null; floorY = 0; fall = null; storm = null; hot = []; drawDom = null; if (story) endStory(); stopSprinklers(); cityAlarms.forEach(a => a.sound?.stop()); cityAlarms = [];
   I.silly = !!opts.silly; if (opts.silly) { world.defaultContactMaterial.restitution = 0.72; if (!room.gravity) world.gravity.set(0, -7.5, 0); }
-  spawnPet(); setupZen(); rushT = performance.now() + 4000; pressT = 0; pressSnd?.stop(); pressSnd = null; beltT = 0; boss = null; bossAt = performance.now() + 25000; $('boss').classList.add('hidden');
+  spawnPet(); setupZen(); vrRig(); rushT = performance.now() + 4000; pressT = 0; pressSnd?.stop(); pressSnd = null; beltT = 0; boss = null; bossAt = performance.now() + 25000; $('boss').classList.add('hidden');
   I.onBossHit = it => { it.pop = 1; A.at(it.body.position, () => A.SFX[it.def.kind]?.(0.5, 0.7)); shake = Math.max(shake, 0.08); };
   if (!room.open && !room.calm && room.pool.length && opts.gm !== 'build' && Math.random() < 0.45) dominoRun();
   if (Math.random() < 0.7) I.pyramid(room.slots);
@@ -185,6 +185,7 @@ function onClink(kind, i, pos) { if (performance.now() - lastClink > 35) { lastC
 // ---------- dust, smoke and liquid
 let puffs = [], smokers = [], puffTex = null, smokeT = 0;
 function puff(p, color, n = 3, size = 0.25, rise = 0.3, op = 0.5, life = 1, vel = null) {
+  if (vr.on && puffs.length > 50) return; // VR: keep the smoke light
   if (!puffTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); puffTex = new THREE.CanvasTexture(c); }
   for (let i = 0; i < n; i++) {
@@ -572,8 +573,8 @@ function popup(text, p, cls = '') {
   el.style.left = (v1.x * 0.5 + 0.5) * innerWidth + 'px'; el.style.top = (-v1.y * 0.5 + 0.5) * innerHeight + 'px';
   $('pops').appendChild(el); el.addEventListener('animationend', () => el.remove());
 }
-function banner(text) { const b = $('banner'); b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
-function toast(text) { const t = $('toast'); t.textContent = text; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
+function banner(text) { if (vr.on) vrBanner(text); const b = $('banner'); b.textContent = text; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+function toast(text) { if (vr.on) vrBanner(text, 2400); const t = $('toast'); t.textContent = text; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); }
 function flash(a) { const f = $('flash'); f.style.transition = 'none'; f.style.opacity = a; requestAnimationFrame(() => { f.style.transition = 'opacity .18s'; f.style.opacity = 0; }); }
 
 // ---------- progress: missions during a round, achievements that last, the first-time tutorial
@@ -849,7 +850,7 @@ let shots = [], balls = [], foamSnd = null, foamT = 0, sweepT = 0, broomPhase = 
 const PAINT = [0xff2a6a, 0x2ad1ff, 0xffd02a, 0x7aff3a, 0xb04aff, 0xff7a1a];
 function resetTools() { gravDrop(true); wrecks.forEach(w => killWreck(w)); wrecks = []; shots.forEach(s => scene.remove(s.m)); balls.forEach(b => { world.removeBody(b.body); scene.remove(b.mesh); }); shots = []; balls = []; toolStop(); bin = null; swept = 0; spotless = false; spills = []; }
 function toolStop() { if (foamSnd) { foamSnd.stop(); foamSnd = null; } }
-function toolOrigin() { const o = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()), r = new THREE.Vector3().crossVectors(f, camera.up).normalize(); return { o: o.clone().addScaledVector(f, 0.45).addScaledVector(r, 0.16).add({ x: 0, y: -0.14, z: 0 }), f, r }; }
+function toolOrigin() { if (vr.on && vr.R) { const f = aimF(); return { o: aimO(), f, r: new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize() }; } const o = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()), r = new THREE.Vector3().crossVectors(f, camera.up).normalize(); return { o: o.clone().addScaledVector(f, 0.45).addScaledVector(r, 0.16).add({ x: 0, y: -0.14, z: 0 }), f, r }; }
 function useTool() {
   const { o, f } = toolOrigin();
   if (W.tool === 'paint') {
@@ -956,7 +957,7 @@ function cleanUp() {
   state = 'play'; paused = false; timeLeft = Infinity; mission = null;
   $('end').classList.add('hidden'); $('hud').classList.remove('hidden'); if (isTouch) $('touch').classList.remove('hidden');
   spawnBin(); A.setMusicStyle('calm'); A.setMusic(opts.music, true); A.startAmbience(room.amb); banner('Sweep it into the bin'); toast('Hold click to sweep');
-  if (!isTouch) lockMouse();
+  if (!isTouch && !vr.on) lockMouse();
 }
 
 // ---------- katana slash, wrecking ball, gravity gun, ground pound
@@ -968,7 +969,7 @@ let wrecks = [], wreckT = 0;
 function killWreck(w) { world.removeConstraint(w.con); world.removeBody(w.body); world.removeBody(w.anchor); scene.remove(w.mesh, w.chain); }
 function wreckingBall() {
   const now = performance.now(); if (now < wreckT) return; wreckT = now + 2200;
-  const cam = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3());
+  const cam = aimO(), f = aimF();
   let target = cam.clone().addScaledVector(f, 5); const h = surfaceHit(cam, f, 14); if (h) target = h.point.clone().addScaledVector(h.normal, 0.5);
   const R = room.open ? 0.9 : 0.45, back = new THREE.Vector3(-f.x, 0, -f.z).normalize();
   target.y = Math.max(R + 0.05, Math.min(target.y, 2));
@@ -996,7 +997,7 @@ function updateWreck(dt) {
 }
 let grav = null, gravBeam = null, gravSnd = null;
 function gravTarget() {
-  const cam = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()); ray.set(cam, f); ray.far = 15;
+  const cam = aimO(), f = aimF(); ray.set(cam, f); ray.far = 15;
   const its = I.list.filter(i => !i.dead && !i.fixed && !i.held), objs = its.map(i => i.mesh).concat(cars.filter(c => !c.dead && c !== driving).map(c => c.g));
   const h = ray.intersectObjects(objs, true).find(x => !x.object.userData.ol && !x.object.userData.hl); if (!h) return null;
   for (let o = h.object; o; o = o.parent) { const it = its.find(i => i.mesh === o); if (it) return { body: it.body, it, mass: it.def.mass, size: it.def.size }; const c = cars.find(c => c.g === o); if (c) { if (c.ai) freeTraffic(c); return { body: c.body, car: c, mass: c.type.mass, size: 4.5 }; } }
@@ -1004,7 +1005,7 @@ function gravTarget() {
 }
 function gravClick() {
   if (grav) { // fling it
-    const f = camera.getWorldDirection(new THREE.Vector3()), b = grav.body, sp = grav.car ? 16 : Math.min(30, 34 / Math.sqrt(Math.max(1, grav.mass / 2)));
+    const f = aimF(), b = grav.body, sp = grav.car ? 16 : Math.min(30, 34 / Math.sqrt(Math.max(1, grav.mass / 2)));
     b.velocity.set(f.x * sp, f.y * sp + 2, f.z * sp); b.angularVelocity.set(rand(-4, 4), rand(-4, 4), rand(-4, 4));
     if (grav.it) { const it = grav.it; it.thrown = true; it.born = 0; setTimeout(() => { it.thrown = false; }, 4000); } // thrown things break on landing
     A.SFX.zap(0.7); A.SFX.whoosh(true); shake = Math.max(shake, 0.12); emit('throw'); gravDrop(true); return;
@@ -1016,7 +1017,7 @@ function gravClick() {
 function gravDrop(quiet) { if (!grav && !gravBeam) return; grav = null; gravBeam && scene.remove(gravBeam); gravBeam = null; gravSnd?.stop(); gravSnd = null; }
 function updateGrav(dt) {
   if (!grav) return; if (W.tool !== 'grav' || (grav.it && grav.it.dead) || (grav.car && grav.car.dead)) { gravDrop(true); return; }
-  const cam = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()), want = cam.clone().addScaledVector(f, 2.4 + grav.size * 0.9), b = grav.body; want.y = Math.max(want.y, 0.9 + grav.size * 0.5);
+  const cam = aimO(), f = aimF(), want = cam.clone().addScaledVector(f, 2.4 + grav.size * 0.9), b = grav.body; want.y = Math.max(want.y, 0.9 + grav.size * 0.5);
   b.wakeUp(); b.velocity.set((want.x - b.position.x) * 9, (want.y - b.position.y) * 9, (want.z - b.position.z) * 9); b.angularVelocity.scale(0.9, b.angularVelocity);
   const { o } = toolOrigin(), to = new THREE.Vector3(b.position.x, b.position.y, b.position.z), len = o.distanceTo(to);
   gravBeam.position.copy(o).lerp(to, 0.5); gravBeam.scale.set(1, len, 1); gravBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(o).normalize()); gravBeam.material.opacity = 0.5 + Math.random() * 0.4;
@@ -1549,7 +1550,7 @@ function douse(o, f, reach) { // foam over a fire puts it out
 // ---------- Toys: a ball cannon, ramps and trampolines (8 and 9 put them where you look)
 let toys = 0, jumpT = 0;
 function fireCannon() {
-  const o = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()), r = 0.14, p = o.clone().addScaledVector(f, 0.9);
+  const o = aimO(), f = aimF(), r = 0.14, p = o.clone().addScaledVector(f, 0.9);
   const body = new CANNON.Body({ mass: 14, shape: new CANNON.Sphere(r), position: new CANNON.Vec3(p.x, p.y - 0.1, p.z), linearDamping: 0.01, angularDamping: 0.05 }); body.velocity.set(f.x * 26, f.y * 26 + 1.5, f.z * 26);
   body.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v < 4) return;
     const fu = room.furniture.find(q => !q.dead && q.parts.some(m => m.userData.body === e.body)); if (fu) { fu.hp -= v * 0.4; if (fu.hp <= 0) collapse(fu, new THREE.Vector3(body.velocity.x, 0, body.velocity.z).normalize()); }
@@ -1838,14 +1839,14 @@ function strikeFixtures() { // a swing also lands on room fixtures that aren't i
   for (const s of strikes) { if (s.off) continue; const v = s.pos.clone().sub(o), d = v.length(); if (d < reach + (s.r || 0.3) && v.normalize().dot(f) > 0.72) { s.hit(f.clone()); vibrate(25); } }
 }
 function dimLights(k) { if (!dimmed) { dimmed = []; scene.traverse(o => { if (o.isLight && !o.userData.keep) dimmed.push([o, o.intensity]); }); } dimmed.forEach(([o, i]) => { o.intensity = i * k; }); if (k === 1) dimmed = null; }
-function alertBar(text, frac) { const a = $('alert'); if (!text) { a.classList.add('hidden'); return; } a.classList.remove('hidden'); $('alertText').textContent = text; $('alertFill').style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
+function alertBar(text, frac) { if (vr.on) vr.alert = text || ''; const a = $('alert'); if (!text) { a.classList.add('hidden'); return; } a.classList.remove('hidden'); $('alertText').textContent = text; $('alertFill').style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
 function startStory() {
   story = null; strikes = []; frenzyUntil = 0; dimmed = null; alertBar(null); $('jobs').classList.add('hidden');
   const D = STORIES[opts.scene]; if (!D) return;
   story = { def: D, jobs: D.jobs.map(j => ({ ...j, n: 0, done: false, failed: false })), evAt: performance.now() + (D.event ? D.event.at * 1000 : Infinity), ev: null, all: false, t0: performance.now(), d: {} };
   try { D.setup?.(story.d); } catch (e) { console.warn('story setup', e); }
   $('introName').textContent = SCENES[opts.scene].name; $('introText').textContent = D.intro; const el = $('intro'); el.classList.remove('hidden', 'fade'); void el.offsetWidth;
-  setTimeout(() => el.classList.add('fade'), 4200); setTimeout(() => el.classList.add('hidden'), 5200); renderJobs();
+  setTimeout(() => el.classList.add('fade'), 4200); if (vr.on) vrBanner(D.intro, 5000); setTimeout(() => el.classList.add('hidden'), 5200); renderJobs();
 }
 function renderJobs() { if (!story) return; $('jobs').innerHTML = '<div class="lbl">Side jobs</div>' + story.jobs.map(j => `<div class="job${j.done ? ' done' : j.failed ? ' failed' : ''}">${j.done ? '✓' : j.failed ? '✗' : '○'} ${j.text}${j.need > 1 && !j.done && !j.failed ? ` <b>${Math.min(j.n, j.need)}/${j.need}</b>` : ''}</div>`).join(''); $('jobs').classList.remove('hidden'); }
 function jobDone(j) { j.done = true; addScore(150, fwdP(), 'big'); banner('Job done!'); A.SFX.unlock(); addStat('jobs'); }
@@ -2368,9 +2369,10 @@ async function startSession() {
   A.setMusicStyle(opts.gm === 'zen' || room.calm ? 'calm' : 'heavy'); A.setMusic(opts.music, true); A.startAmbience(room.amb); startStorm(); startStory(); disco = null; startDisco();
   banner({ classic: 'Go!', zen: 'Relax', attack: 'Clear the room!', targets: 'Hit the targets!', build: 'Build it, then break it' }[opts.gm]);
   $('palette').classList.toggle('hidden', opts.gm !== 'build'); if (W.tool === 'broom') spawnBin();
-  if (!isTouch) lockMouse();
+  if (!isTouch && !vr.on) lockMouse();
 }
 function endSession() {
+  if (vr.on) { setTimeout(() => { vrBanner(`Time! Score ${score.toLocaleString()}`, 5000); }, 50); setTimeout(() => { if (vr.on && state === 'end') startSession(); }, 6500); }
   state = 'end'; mouseHeld = false; dropHeld(); endStory(); stopMic(); pressSnd?.stop(); pressSnd = null; fireSnd?.stop(); fireSnd = null; stopSprinklers(); cityAlarms.forEach(a => a.sound?.stop()); cityAlarms = []; setHighlight(null); document.exitPointerLock?.(); A.SFX.buzzer(); A.setMusic(opts.music, false); A.stopAmbience();
   document.body.classList.remove('rage'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
   const before = Object.keys(WEAPONS).filter(unlocked);
@@ -2521,8 +2523,8 @@ $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prom
 addEventListener('appinstalled', () => $('installBtn').classList.add('hidden'));
 
 // ---------- input
-document.addEventListener('pointerlockchange', () => { if (state === 'play' && !isTouch) setPaused(!document.pointerLockElement); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setPaused(true); });
+document.addEventListener('pointerlockchange', () => { if (state === 'play' && !isTouch && !vr.on) setPaused(!document.pointerLockElement); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !vr.on) setPaused(true); });
 document.addEventListener('mousemove', e => {
   if (state !== 'play' || paused || (document.pointerLockElement !== $('c') && !(e.buttons & 1))) return; // drag-to-look fallback when pointer lock is blocked
   const k = 0.0022 * save.set.sens; player.yaw -= e.movementX * k; player.pitch = Math.max(-1.35, Math.min(1.2, player.pitch - e.movementY * k * (save.set.invert ? -1 : 1)));
@@ -2629,7 +2631,6 @@ function poseWeapon() {
 
 let last = performance.now(), orbit = 0, fpsT = 0, fpsN = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
   if (!scene) return;
   const rdt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; // never negative, so shake and fades cannot blow up
   const dt = now < freezeUntil ? 0 : rdt * (now < slowUntil ? 0.25 : 1) * (room.zen ? 0.6 : 1), t = now / 1000; // zen: everything falls and breaks slowly
@@ -2637,7 +2638,7 @@ function frame(now) {
 
   if (playing) {
     if (!tut) timeLeft -= rdt; // the clock waits while you learn
-    if (driving) updateDriving(rdt); else updatePlayer(rdt);
+    if (driving) updateDriving(rdt); else if (vr.on) vrUpdate(rdt, now); else updatePlayer(rdt);
     updateCars(rdt, now); if (room.follow) { room.follow.x = player.x; room.follow.z = player.z; A.setRain(room.day ? room.day.rain : 0); }
     updateTut(); updateMission(now); updateLamps(now); updatePipes(dt, now); updateHeat(rdt, now); updateTools(rdt, now); updateSpills(rdt); updateRooms(rdt, now);
     if (mouseHeld && swingT < 0) startSwing();
@@ -2660,7 +2661,7 @@ function frame(now) {
     updateGolden(now, t);
     if (opts.gm === 'attack') { elapsed += rdt; if (remaining() === 0) endSession(); }
     if (charging) chargeT += rdt;
-    setHighlight(held ? null : findGrabTarget());
+    setHighlight(vr.on ? vrNearGrab() : held ? null : findGrabTarget());
     if (comboTimer > 0 && (comboTimer -= rdt) <= 0) combo = 0;
     if (rageUntil && now > rageUntil) { rageUntil = 0; document.body.classList.remove('rage'); }
     else if (!rageUntil) rageMeter = Math.max(0, rageMeter - rdt * 3);
@@ -2688,17 +2689,17 @@ function frame(now) {
     if (boomLight && boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity * Math.pow(0.002, rdt) - 1);
   }
   if (state === 'play') {
-    camera.position.set(player.x, 1.65 + floorY + Math.sin(player.bob * 2) * 0.02 + poundY() + jumpY(), player.z);
-    camera.rotation.set(player.pitch + (save.set.shake ? kick : 0), player.yaw, 0); pivot.visible = !driving;
+    if (!vr.on) { camera.position.set(player.x, 1.65 + floorY + Math.sin(player.bob * 2) * 0.02 + poundY() + jumpY(), player.z);
+    camera.rotation.set(player.pitch + (save.set.shake ? kick : 0), player.yaw, 0); } pivot.visible = !driving && !vr.on;
     if (driving) cockpitCamera();
     kick *= Math.pow(0.0005, rdt);
-  } else {
+  } else if (!vr.on) {
     orbit += rdt * 0.1; pivot.visible = false;
     const [bx1, bx2, bz1, bz2] = room.bounds, rx = (bx2 - bx1) * 0.32, rz = (bz2 - bz1) * 0.32;
     camera.position.set(Math.sin(orbit) * rx, 2.1, -1 + Math.cos(orbit) * rz); camera.lookAt(0, 0.9, -1.2);
   }
   shake *= Math.pow(0.002, rdt);
-  if (shake > 0.001 && save.set.shake) { camera.position.x += rand(-1, 1) * shake * 0.3; camera.position.y += rand(-1, 1) * shake * 0.3; camera.rotation.z += rand(-1, 1) * shake * 0.08; }
+  if (shake > 0.001 && save.set.shake && !vr.on) { camera.position.x += rand(-1, 1) * shake * 0.3; camera.position.y += rand(-1, 1) * shake * 0.3; camera.rotation.z += rand(-1, 1) * shake * 0.08; }
 
   if (state === 'play') {
     if (opts.gm === 'attack') $('time').textContent = fmtTime(elapsed);
@@ -2722,14 +2723,154 @@ function frame(now) {
     $('grabBtn').textContent = grav ? 'Drop' : held ? 'Drop' : driving ? 'Exit' : 'Grab'; $('throwBtn').classList.toggle('hidden', !held); $('viewBtn').classList.toggle('hidden', !room.open); $('poundBtn').classList.toggle('hidden', !!driving);
   }
   showAch(now);
-  A.listener(camera.position, camera.getWorldDirection(v2)); A.setMuffle(state === 'play' && (now < slowUntil || now < deafUntil));
+  A.listener(camera.getWorldPosition(v4), camera.getWorldDirection(v2)); A.setMuffle(state === 'play' && (now < slowUntil || now < deafUntil));
   const rc = viewCamera(rdt);
   if (state === 'play') drawMinimap(now);
-  S.render(scene, rc, t);
+  if (vr.on) renderer.render(scene, camera); else S.render(scene, rc, t);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); if (camera) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } if (tpCam) { tpCam.aspect = innerWidth / innerHeight; tpCam.updateProjectionMatrix(); } S?.resize(innerWidth, innerHeight); });
 
+// ---------- VR (WebXR, e.g. Meta Quest in its browser): the controllers are your hands
+// Right hand holds the weapon and you swing it for real; hits come from how fast the tip is moving. Grip grabs, letting go throws.
+// Left stick walks, right stick turns in 45 degree steps. A: next weapon, B: ground pound, X: wrist panel on or off.
+const vr = { on: false, rig: null, hands: [], turnLock: false, panel: null, banner: null, bannerUntil: 0, panelT: 0, panelOn: true, alert: '', alertFrac: 0, hitT: new WeakMap() };
+const aimO = () => vr.on && vr.R ? vr.R.tip.clone() : camera.getWorldPosition(new THREE.Vector3());
+const aimF = () => vr.on && vr.R ? vr.R.fwd.clone() : camera.getWorldDirection(new THREE.Vector3());
+const vrHandFor = side => vr.hands.find(h => h.side === side);
+for (const i of [0, 1]) { // the controllers live as long as the page; each room just re-parents them
+  const grip = renderer.xr.getControllerGrip(i), ctrl = renderer.xr.getController(i), h = { i, grip, ctrl, side: i ? 'left' : 'right', gp: null, tip: new THREE.Vector3(), prev: null, vel: new THREE.Vector3(), palm: new THREE.Vector3(), palmPrev: null, palmVel: new THREE.Vector3(), fwd: new THREE.Vector3(0, 0, -1), speed: 0, item: null, prevB: [], tipLocal: new THREE.Vector3(0, 0, -0.06), surfT: 0 };
+  grip.addEventListener('connected', e => { h.gp = e.data.gamepad; h.side = e.data.handedness === 'left' ? 'left' : 'right'; vr.R = vrHandFor('right'); if (vr.on) vrHandModels(); });
+  grip.addEventListener('disconnected', () => { h.gp = null; });
+  vr.hands.push(h);
+}
+async function enterVR() {
+  if (!navigator.xr) return; let session;
+  try { session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }); } catch (e) { toast('Could not start VR here'); return; }
+  renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFramebufferScaleFactor(0.85);
+  await renderer.xr.setSession(session); try { renderer.xr.setFoveation(1); } catch (e) {}
+  vr.on = true; renderer.shadowMap.enabled = false; opts.mode = 'stylized'; if (opts.weapon === 'grav' || !WEAPONS[opts.weapon]) opts.weapon = 'bat';
+  session.addEventListener('end', exitVR);
+  session.addEventListener('visibilitychange', () => { if (state === 'play') setPaused(session.visibilityState !== 'visible'); });
+  for (const id of ['lobby', 'modeScreen', 'end', 'pause']) $(id)?.classList.add('hidden');
+  if (opts.scene === 'city') { opts.scene = 'classic'; } // driving and the open city are not in VR yet
+  await startSession(); setPaused(false);
+}
+function exitVR() {
+  vr.on = false; renderer.shadowMap.enabled = true; for (const h of vr.hands) { if (h.item) vrRelease(h, true); h.grip.removeFromParent(); h.ctrl.removeFromParent(); }
+  if (camera && vr.rig) { scene.add(camera); vr.rig.removeFromParent(); } vr.rig = null; vr.banner = null; vr.panel = null;
+  if (state === 'play') setPaused(true);
+}
+function vrRig() { // called at the end of build(): the camera sits in a rig that walking and turning move
+  if (!vr.on) return; vr.rig = new THREE.Group(); scene.add(vr.rig); vr.rig.add(camera); camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
+  vr.rig.position.set(player.x, floorY, player.z); vr.rig.rotation.y = player.yaw;
+  vr.panel = null; vr.banner = null; for (const h of vr.hands) vr.rig.add(h.grip, h.ctrl); vrHandModels(); if (pivot) pivot.visible = false;
+  S.Q = { ...S.Q, chunks: Math.min(S.Q.chunks, 90) }; // fewer shards in flight keeps a Quest at 72 fps
+}
+function vrHandModels() { // gloves, and the weapon in the right hand
+  for (const h of vr.hands) {
+    for (const c of [...h.grip.children]) h.grip.remove(c); h.weapon = null; h.tipLocal.set(0, 0, -0.06);
+    const glove = new THREE.Group(), mat = S.mat('fabric', h.side === 'left' ? 0x2a2a30 : 0x3a2a24); const palm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.05, 0.1), mat); palm.position.z = 0.01; glove.add(palm);
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.05), mat); thumb.position.set(h.side === 'left' ? 0.045 : -0.045, 0.01, -0.01); glove.add(thumb); h.grip.add(glove); h.glove = glove;
+    if (h.side === 'right' && !W.hands) { const w = buildWeapon(opts.weapon); if (opts.goldSkin && goldOk()) goldify(w); const gun = w.userData.pose === 'gun';
+      if (!gun) { w.rotation.x = -Math.PI / 2 + 0.35; w.position.set(0, -0.01, 0.05); } // the handle in your fist, the head out in front and a little up
+      h.grip.add(w); h.weapon = w; w.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(w); const len = gun ? 0.3 : Math.max(0.3, bb.getSize(new THREE.Vector3()).length() * 0.8);
+      h.tipLocal.set(0, gun ? 0 : Math.sin(0.35) * len, -Math.cos(0.35) * len + 0.05); h.glove.visible = !gun; }
+    if (h.side === 'left') vrPanel(h);
+  }
+}
+function vrPulse(h, s, ms) { try { h.gp?.hapticActuators?.[0]?.pulse?.(Math.min(1, s), ms); } catch (e) {} }
+function vrHeadYaw() { const f = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(-f.x, -f.z); }
+function vrSnapTurn(a) { const hp = camera.getWorldPosition(new THREE.Vector3()), off = vr.rig.position.clone().sub(hp).applyAxisAngle(new THREE.Vector3(0, 1, 0), a); vr.rig.rotation.y += a; vr.rig.position.copy(hp).add(off); vr.rig.position.y = floorY; }
+function vrUpdate(dt, now) {
+  if (!vr.rig) return; const L = vrHandFor('left'), R = vrHandFor('right'), ax = (h, i) => h?.gp?.axes?.[i] || 0;
+  const mx = ax(L, 2), mz = ax(L, 3); if (Math.hypot(mx, mz) > 0.15) { const yaw = vrHeadYaw(), s = 2.2 * dt; vr.rig.position.x += (Math.cos(yaw) * mx + -Math.sin(yaw) * mz) * s; vr.rig.position.z += (-Math.sin(yaw) * mx + -Math.cos(yaw) * mz) * s; }
+  const tx = ax(R, 2); if (Math.abs(tx) > 0.7 && !vr.turnLock) { vr.turnLock = true; vrSnapTurn(-Math.sign(tx) * Math.PI / 4); } else if (Math.abs(tx) < 0.3) vr.turnLock = false;
+  camera.updateMatrixWorld(); const hp = camera.getWorldPosition(new THREE.Vector3()); player.x = hp.x; player.z = hp.z; stayInside();
+  if (floorY > -0.5) for (const [x1, x2, z1, z2] of room.obstacles) { const r = 0.22; if (player.x > x1 - r && player.x < x2 + r && player.z > z1 - r && player.z < z2 + r) { const push = [[x1 - r - player.x, 0], [x2 + r - player.x, 0], [0, z1 - r - player.z], [0, z2 + r - player.z]].sort((a, b) => Math.abs(a[0] + a[1]) - Math.abs(b[0] + b[1]))[0]; player.x += push[0]; player.z += push[1]; } }
+  vr.rig.position.x += player.x - hp.x; vr.rig.position.z += player.z - hp.z; vr.rig.position.y = floorY; player.yaw = vrHeadYaw(); player.pitch = 0;
+  mouseHeld = false;
+  for (const h of vr.hands) vrHand(h, dt, now);
+  vrHud(now);
+}
+function vrHand(h, dt, now) {
+  if (!h.grip.parent) return; h.grip.updateMatrixWorld(true); const tip = h.tipLocal.clone().applyMatrix4(h.grip.matrixWorld), palm = new THREE.Vector3().setFromMatrixPosition(h.grip.matrixWorld);
+  const step = Math.max(dt, 1 / 120); if (!h.prev) h.prev = tip.clone(); if (!h.palmPrev) h.palmPrev = palm.clone();
+  h.vel.lerp(tip.clone().sub(h.prev).divideScalar(step), 0.6); h.speed = h.vel.length(); h.palmVel.lerp(palm.clone().sub(h.palmPrev).divideScalar(step), 0.5);
+  h.ctrl.updateMatrixWorld(true); h.fwd.set(0, 0, -1).transformDirection(h.ctrl.matrixWorld); h.tip.copy(tip); h.palm.copy(palm);
+  const b = h.gp?.buttons || [], down = i => !!b[i]?.pressed && !h.prevB[i], up = i => !b[i]?.pressed && h.prevB[i];
+  if (h.side === 'right') {
+    if (W.tool) { mouseHeld = !!b[0]?.pressed; if (down(0)) startSwing(); }
+    if (down(4)) { const keys = Object.keys(WEAPONS).filter(k => unlocked(k) && k !== 'grav'); const k = keys[(keys.indexOf(opts.weapon) + 1) % keys.length]; equip(k); vrHandModels(); vrBanner(WEAPONS[k].name); vrPulse(h, 0.3, 30); }
+    if (down(5)) groundPound();
+  } else if (down(4)) { vr.panelOn = !vr.panelOn; if (vr.panel) vr.panel.visible = vr.panelOn; }
+  if (down(1)) { if (W.tool === 'grav' && grav && h.side === 'right') gravDrop(); else vrGrab(h); } if (up(1)) vrRelease(h);
+  if (h.glove) h.glove.scale.setScalar(b[0]?.pressed && !h.weapon ? 0.9 : 1); // a closed fist
+  if (h.item) vrCarry(h); else if (!W.tool || h.side === 'left') vrSweep(h, h.prev, tip, now);
+  h.prev.copy(tip); h.palmPrev.copy(palm); h.prevB = b.map(x => x.pressed);
+}
+const segDist = (p, a, b) => { const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq()))); return p.distanceTo(a.clone().addScaledVector(ab, t)); };
+function vrSweep(h, a, b, now) {
+  const armed = h.weapon && h.side === 'right', thr = armed ? 2.0 : 1.6; if (h.speed < thr) return;
+  const len = a.distanceTo(b); if (len < 1e-4) return; const dir = b.clone().sub(a).normalize(), k = Math.min(1.8, h.speed / (armed ? 6 : 5)), rad = armed ? 0.08 : 0.06;
+  atk = armed ? 'swing' : 'punch'; CW = armed ? { ...W, power: Math.max(1, Math.round((W.power || 1) * k)), knock: (W.knock || 4) * k } : { ...W, ...ATTACK.punch, power: k > 1.2 ? 2 : 1, knock: 5 * k }; heavyNow = h.speed > 7; chargeK = 0;
+  const cool = q => (now - (vr.hitT.get(q) || 0)) > 280, mark = q => vr.hitT.set(q, now); let hits = 0;
+  if (figure && cool(figure)) { const res = figure.hit(a.clone().addScaledVector(dir, -0.3), dir, len + 0.45, armed ? (heavyNow ? 'heavy' : 'weapon') : 'punch', new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw))); if (res) { mark(figure); clayHit(res, dir); vrPulse(h, 0.4 + 0.4 * k, 60); hits++; } }
+  for (const it of I.list) { if (hits >= 2 || it.dead || it.held || !cool(it)) continue; const p = it.body.position, r = (it.key === 'carbody' ? 0.9 : it.def.size * 0.5) + rad;
+    if (segDist(new THREE.Vector3(p.x, p.y, p.z), a, b) > r) continue; mark(it); hits++; hitItem(it, new THREE.Vector3(dir.x, Math.max(dir.y, 0) + 0.2, dir.z).normalize()); vrPulse(h, 0.3 + 0.5 * k, 40 + 60 * k); }
+  for (const s of strikes) if (!s.off && cool(s) && segDist(s.pos, a, b) < (s.r || 0.3) + 0.1) { mark(s); s.hit(dir.clone()); vrPulse(h, 0.5, 50); }
+  for (const L of room.lamps) if (!L.broken && segDist(L.pos, a, b) < L.r + 0.08) { breakLamp(L); vrPulse(h, 0.4, 40); }
+  for (const c of I.chunks) { const p = c.body.position; if (segDist(new THREE.Vector3(p.x, p.y, p.z), a, b) < 0.15) { c.body.wakeUp(); c.body.velocity.set(h.vel.x * 0.8, h.vel.y * 0.8 + 1, h.vel.z * 0.8); } }
+  if (!hits && now > h.surfT) { const sh = surfaceHit(a, dir, len + 0.06); if (sh) { h.surfT = now + 300; const f = sh.object.userData.furn; vrPulse(h, 0.6 * k + 0.2, 70);
+      if (f && !f.dead) hitFurniture(f, sh, dir, 1.5 * (CW.power || 1) * (heavyNow ? 2 : 1) * (armed ? 1 : 0.5));
+      else if (armed) { if (sh.normal.y < 0.7 && h.speed > 3) damageWall(sh); addMark(sh.point, sh.normal, 'crack', heavyNow ? 0.5 : 0.3); A.at(sh.point, () => A.SFX.thud('wood', 0.7 + 0.3 * k, 0.9)); puff(sh.point, 0xb0aaa2, 2, 0.2, 0.1, 0.4); }
+      else A.at(sh.point, () => A.SFX.punch?.(0.5)); } }
+}
+function vrGrab(h) {
+  if (h.item) return; let best = null, bd = 0.22;
+  for (const it of I.list) { if (it.dead || it.fixed || it.held) continue; const p = it.body.position, d = h.palm.distanceTo(new THREE.Vector3(p.x, p.y, p.z)) - it.def.size * 0.5; if (d < bd) { bd = d; best = it; } }
+  if (!best) { vrPulse(h, 0.1, 20); return; }
+  h.item = best; best.held = true; best.thrown = false; best.body.type = CANNON.Body.KINEMATIC; best.body.velocity.setZero(); best.body.angularVelocity.setZero(); best.body.wakeUp();
+  h.offP = h.grip.worldToLocal(new THREE.Vector3(best.body.position.x, best.body.position.y, best.body.position.z)); const gq = h.grip.getWorldQuaternion(new THREE.Quaternion());
+  h.offQ = gq.clone().invert().multiply(new THREE.Quaternion(best.body.quaternion.x, best.body.quaternion.y, best.body.quaternion.z, best.body.quaternion.w));
+  if (h.weapon) h.weapon.visible = false; A.SFX.grab(); emit('grab'); vrPulse(h, 0.3, 30);
+}
+function vrCarry(h) { const it = h.item; if (it.dead) { h.item = null; if (h.weapon) h.weapon.visible = true; return; }
+  const p = h.grip.localToWorld(h.offP.clone()), q = h.grip.getWorldQuaternion(new THREE.Quaternion()).multiply(h.offQ);
+  it.body.position.set(p.x, p.y, p.z); it.body.quaternion.set(q.x, q.y, q.z, q.w); it.body.velocity.set(h.palmVel.x, h.palmVel.y, h.palmVel.z); }
+function vrRelease(h, quiet) {
+  const it = h.item; if (!it) return; h.item = null; if (h.weapon) h.weapon.visible = true; if (it.dead) return;
+  it.body.type = CANNON.Body.DYNAMIC; it.body.wakeUp(); it.held = false; const v = h.palmVel.clone().multiplyScalar(1.35); it.body.velocity.set(v.x, v.y, v.z); it.body.angularVelocity.set(rand(-4, 4), rand(-4, 4), rand(-4, 4));
+  if (!quiet && v.length() > 2.5) { it.thrown = true; it.born = 0; throws++; A.SFX.throw(); emit('throw'); setTimeout(() => { it.thrown = false; }, 4000); }
+}
+function vrNearGrab() { let best = null, bd = 0.22; for (const h of vr.hands) { if (h.item || !h.grip.parent) continue; for (const it of I.list) { if (it.dead || it.fixed || it.held) continue; const p = it.body.position, d = h.palm.distanceTo(new THREE.Vector3(p.x, p.y, p.z)) - it.def.size * 0.5; if (d < bd) { bd = d; best = it; } } } return best; }
+// what you see: a panel on the left wrist, and banners that float in front of you for a moment
+function vrPanel(h) { const c = document.createElement('canvas'); c.width = 512; c.height = 320; const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.106), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthTest: false })); m.renderOrder = 999;
+  m.position.set(0, 0.045, 0.1); m.rotation.set(-1.1, 0, 0); m.visible = vr.panelOn; h.grip.add(m); vr.panel = m; vr.panelC = c; vr.panelTex = tex; }
+function vrHud(now) {
+  if (vr.panel && now > vr.panelT) { vr.panelT = now + 250; const g = vr.panelC.getContext('2d'); g.clearRect(0, 0, 512, 320); g.fillStyle = 'rgba(20,13,31,.86)'; g.fillRect(0, 0, 512, 320); g.strokeStyle = '#ffcf3a'; g.lineWidth = 6; g.strokeRect(3, 3, 506, 314);
+    g.fillStyle = '#ffcf3a'; g.font = 'bold 54px Rubik, Arial'; g.fillText(String(score), 22, 64); g.fillStyle = '#fff'; g.font = '34px Rubik, Arial'; g.textAlign = 'right';
+    g.fillText(isFinite(timeLeft) ? `${Math.floor(Math.max(0, timeLeft) / 60)}:${String(Math.max(0, Math.ceil(timeLeft)) % 60).padStart(2, '0')}` : '∞', 490, 60); g.textAlign = 'left';
+    const rage = now < rageUntil; g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(22, 82, 468, 16); g.fillStyle = rage ? '#ff4ab0' : '#ffcf3a'; g.fillRect(22, 82, 468 * Math.min(1, rage ? (rageUntil - now) / 8000 : rageMeter / 100), 16);
+    g.font = '26px Rubik, Arial'; let y = 136; if (vr.alert) { g.fillStyle = '#ffb0a0'; g.fillText(vr.alert.slice(0, 34), 22, y); y += 36; }
+    for (const j of story?.jobs || []) { g.fillStyle = j.done ? '#7fd88a' : j.failed ? '#e87a7a' : '#e8e0f0'; g.fillText(`${j.done ? '✓' : j.failed ? '✗' : '○'} ${j.text}`.slice(0, 36) + (j.need > 1 && !j.done ? ` ${Math.min(j.n, j.need)}/${j.need}` : ''), 22, y); y += 36; }
+    if (combo >= 3) { g.fillStyle = '#ffcf3a'; g.fillText('Combo x' + combo, 22, Math.min(y, 300)); }
+    vr.panelTex.needsUpdate = true; }
+  if (vr.banner) { const k = (vr.bannerUntil - now) / 1800; vr.banner.material.opacity = Math.max(0, Math.min(1, k * 3)); vr.banner.visible = k > 0; }
+}
+function vrBanner(text, ms = 1800) {
+  if (!vr.on || !scene) return; if (!vr.banner || vr.banner.parent !== scene) { const c = document.createElement('canvas'); c.width = 1024; c.height = 256; vr.bannerC = c; vr.bannerTex = new THREE.CanvasTexture(c);
+    vr.banner = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.275), new THREE.MeshBasicMaterial({ map: vr.bannerTex, transparent: true, toneMapped: false, depthTest: false })); vr.banner.renderOrder = 1000; scene.add(vr.banner); }
+  const g = vr.bannerC.getContext('2d'); g.clearRect(0, 0, 1024, 256); g.font = 'bold 84px Bungee, Impact, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 14; g.strokeStyle = '#1a1024';
+  const t = String(text), lines = []; if (t.length <= 20) lines.push(t); else { g.font = 'bold 44px Rubik, Arial'; let cur = ''; for (const w of t.split(' ')) { if ((cur + ' ' + w).trim().length > 38) { lines.push(cur.trim()); cur = w; } else cur += ' ' + w; } lines.push(cur.trim()); lines.splice(4); }
+  lines.forEach((ln, i) => { const y = 128 + (i - (lines.length - 1) / 2) * (lines.length > 1 ? 56 : 0); g.strokeText(ln, 512, y); g.fillStyle = '#ffcf3a'; g.fillText(ln, 512, y); }); vr.bannerTex.needsUpdate = true;
+  const hp = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()); f.y = 0; f.normalize(); vr.banner.position.copy(hp).addScaledVector(f, 1.6).add({ x: 0, y: 0.25, z: 0 }); vr.banner.lookAt(hp.x, vr.banner.position.y, hp.z);
+  vr.bannerUntil = performance.now() + ms;
+}
+navigator.xr?.isSessionSupported?.('immersive-vr').then(ok => { if (ok) $('vrBtn').classList.remove('hidden'); }).catch(() => {});
+$('vrBtn').onclick = () => enterVR();
+
 renderMode();
 opts.mode = 'stylized'; build(); opts.mode = null; // background behind the first screen
-requestAnimationFrame(frame);
-window.__smash = { A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
+renderer.setAnimationLoop(frame); // the same loop drives the screen and a VR headset
+window.__smash = { A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
