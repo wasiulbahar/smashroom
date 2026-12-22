@@ -3,7 +3,7 @@
 // the third-person view and the mini-map; the sky, sun, street lights and rain run here as a room update.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { canvasTex } from './style.js?v=29';
+import { canvasTex } from './style.js?v=30';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -50,7 +50,7 @@ export function buildCity(ctx, K, { spray }) {
   for (const c of [-100, -50, 0, 50, 100]) { K.plane(0.25, L, lineMat, c, 0.012, 0, 0, -Math.PI / 2); K.plane(0.25, L, lineMat, 0, 0.012, c, Math.PI / 2, -Math.PI / 2); }
 
   // materials for the blocks
-  const walkMat = S.surface('concreteFloor', 9, 9, R ? 0xb8b2a8 : 0x8a8690);
+  const walkMat = S.surface('concreteFloor', 9, 9, R ? 0xb8b2a8 : 0x8a8690); if (R) walkMat.color.setRGB(1.9, 2.1, 2.5); // the photo is brown and dark; paving is pale grey
   const skins = [S.surface('brick', 6, 8), S.surface('plaster', 6, 8, R ? 0xd8cbb0 : 0xc8b8d8), S.surface('blockWall', 6, 8, R ? 0xb8b0a4 : 0x8a8494), S.surface('concreteFloor', 6, 8, R ? 0x9a948c : 0x6b6670), S.surface('brick', 6, 8, 0xc8a890)];
   const wt = windowTextures();
   const winMat = new THREE.MeshStandardMaterial({ map: wt.map, transparent: true, roughness: 0.18, metalness: 0.35, emissiveMap: wt.glow, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -156,10 +156,13 @@ export function buildCity(ctx, K, { spray }) {
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 300), R ? new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.08, metalness: 0.4 }) : S.mat('plastic', 0x3a7aa0));
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.8, HALF + 160); scene.add(sea); mapRects.push([-HALF - 15, HALF + 8, HALF + 15, HALF + 15, '#3a7aa0']);
   K.box(L, 1, 0.3, S.mat('metal', 0x5a6068), 0, 0.5, HALF + 1.5, { phys: false });
-  const skyline = canvasTex(2048, 256, (g, w, h) => { g.clearRect(0, 0, w, h);
-    for (let x = 0; x < w;) { const bw = 30 + Math.random() * 90, bh = 40 + Math.random() * 200; g.fillStyle = '#20242e'; g.fillRect(x, h - bh, bw, bh);
-      for (let yy = h - bh + 6; yy < h - 6; yy += 10) for (let xx = x + 4; xx < x + bw - 4; xx += 8) if (Math.random() < 0.2) { g.fillStyle = Math.random() < 0.6 ? '#ffd58a' : '#a8d0ff'; g.fillRect(xx, yy, 3, 5); } x += bw + 3; } });
-  for (const [x, z, ry] of [[0, -360, 0], [-360, 0, Math.PI / 2], [360, 0, -Math.PI / 2], [0, 520, Math.PI]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(900, 110), new THREE.MeshBasicMaterial({ map: skyline, transparent: true, fog: false })); p.position.set(x, 50, z); p.rotation.y = ry; scene.add(p); }
+  // far-off towers: pale and hazy by day, dark with lit windows by night
+  const lit = []; const far = canvasTex(2048, 256, (g, w, h) => { g.clearRect(0, 0, w, h);
+    for (let x = 0; x < w;) { const bw = 30 + Math.random() * 90, bh = 40 + Math.random() * 200, v = 200 + Math.random() * 55 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, h - bh, bw, bh); g.fillStyle = 'rgba(40,50,70,.35)';
+      for (let yy = h - bh + 6; yy < h - 6; yy += 10) for (let xx = x + 4; xx < x + bw - 6; xx += 8) { g.fillRect(xx, yy, 4, 6); if (Math.random() < 0.2) lit.push([xx, yy]); } x += bw + 3; } });
+  const farLit = canvasTex(2048, 256, (g, w, h) => { g.clearRect(0, 0, w, h); for (const [x, y] of lit) { g.fillStyle = Math.random() < 0.6 ? '#ffd58a' : '#a8d0ff'; g.fillRect(x, y, 3, 5); } });
+  const farMat = new THREE.MeshBasicMaterial({ map: far, transparent: true, fog: false }), farGlow = new THREE.MeshBasicMaterial({ map: farLit, transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const [x, z, ry] of [[0, -360, 0], [-360, 0, Math.PI / 2], [360, 0, -Math.PI / 2], [0, 520, Math.PI]]) for (const mat of [farMat, farGlow]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(900, 110), mat); p.position.set(x, 50, z); p.rotation.y = ry; p.renderOrder = mat === farGlow ? 1 : 0; scene.add(p); }
   for (const [x, z, w, d] of [[0, -HALF - 1, L + 4, 1], [0, HALF + 1, L + 4, 1], [-HALF - 1, 0, 1, L + 4], [HALF + 1, 0, 1, L + 4]]) K.box(w, 6, d, S.mat('plastic', 0), x, 3, z).visible = false; // keep things in the city
   K.decal(spray('NO TRESPASSING', '#f4e6c8', 90), 6, 1.4, -25, WALK + 1.2, 75 - 16.06, Math.PI);
   K.bounds = [-HALF + 0.5, HALF - 0.5, -HALF + 0.5, HALF - 0.5];
@@ -200,6 +203,7 @@ export function buildCity(ctx, K, { spray }) {
     else { tmp.copy(bgNight).lerp(bgDay, lightK).lerp(bgDusk, dusk * 0.6); scene.background = tmp.clone(); }
     scene.fog.color.copy(tmp.copy(bgNight).lerp(bgDay, lightK).lerp(bgDusk, dusk * 0.5)).lerp(new THREE.Color(0x707884), day.rain * 0.6);
     scene.fog.far = FAR - day.rain * FAR * 0.5;
+    farMat.color.copy(scene.fog.color).multiplyScalar(0.62 + 0.1 * night); farGlow.opacity = night;
     winMat.emissiveIntensity = night * 1.6; for (const n of neonSigns) n.material.opacity = 0.35 + 0.65 * night;
     heads.mat && heads.mat.color.setHex(night > 0.3 ? 0xffe6b0 : 0x332a1a);
     poolT -= dt; if (poolT <= 0) { poolT = 0.5; const near = lampSpots.map(p => [p, (p.x - follow.x) ** 2 + (p.z - follow.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, pool.length); near.forEach(([p], i) => pool[i].position.copy(p)); }

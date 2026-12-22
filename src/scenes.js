@@ -1,20 +1,23 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=29';
+import { canvasTex } from './style.js?v=30';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=29';
-import { loadModel, fitInto } from './models.js?v=29';
+import { buildCity } from './city.js?v=30';
+import { loadModel, fitInto } from './models.js?v=30';
+import { sky, generate } from './surfaces.js?v=30';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=30';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
 function kit({ scene, world, S, items }) {
-  const K = { slots: [], obstacles: [], updates: [], statics: [], furniture: [], lamps: [], cars: [] };
+  const K = { slots: [], obstacles: [], updates: [], statics: [], furniture: [], lamps: [], cars: [], walls: [], hung: [] };
   const R = S.realistic;
   K.v = (realistic, stylized) => R ? realistic : stylized;
   K.box = (w, h, d, mat, x, y, z, o = {}) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); mesh.position.set(x, y, z); mesh.rotation.set(o.rx || 0, o.ry || 0, 0);
+    const geo = R && o.cast !== false && Math.max(w, h, d) < 7 ? softBox(w, h, d) : new THREE.BoxGeometry(w, h, d), mesh = new THREE.Mesh(R ? worldUV(geo, [w, h, d], mat) : geo, mat); mesh.position.set(x, y, z); mesh.rotation.set(o.rx || 0, o.ry || 0, 0);
+    if (R && o.outline && y - h / 2 < 0.05) K.blob(x, z, w, d, o.ry);
     mesh.castShadow = o.cast ?? true; mesh.receiveShadow = true; scene.add(mesh);
     if (o.outline) S.outline(mesh, 1.02);
     if (o.phys !== false) K.statics.push(mesh);
@@ -22,16 +25,19 @@ function kit({ scene, world, S, items }) {
       b.quaternion.setFromEuler(o.rx || 0, o.ry || 0, 0); world.addBody(b); mesh.userData.body = b; mesh.userData.size = [w, h, d]; }
     return mesh;
   };
+  // the soft shadow where something meets the floor
+  const blobMat = R && new THREE.MeshBasicMaterial({ map: blobTex(), color: 0, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), blobGeo = R && new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  K.blob = (x, z, w, d, ry = 0, y = 0.004) => { if (!R) return null; const m = new THREE.Mesh(blobGeo, blobMat); m.scale.set(w + 0.32, 1, d + 0.32); m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 1; scene.add(m); return m; };
   // tables and shelves that can be wrecked: main.js damages them and turns their parts loose when they give out
   const furn = (name, parts, obstacle, hp) => { const f = { name, parts, obstacle, hp, maxHp: hp, dead: false }; parts.forEach(m => { m.userData.furn = f; }); K.furniture.push(f); return f; };
   K.cyl = (r, h, mat, x, y, z, o = {}) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(o.rt ?? r, r, h, o.seg || 20), mat); mesh.position.set(x, y, z); mesh.rotation.set(o.rx || 0, 0, o.rz || 0);
+    const cg = new THREE.CylinderGeometry(o.rt ?? r, r, h, o.seg || 20), mesh = new THREE.Mesh(R ? cylUV(cg, r, h, mat) : cg, mat); if (R && r > 0.05 && y - h / 2 < 0.05 && o.phys !== false) K.blob(x, z, r * 2, r * 2); mesh.position.set(x, y, z); mesh.rotation.set(o.rx || 0, 0, o.rz || 0);
     mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); if (o.outline !== false) S.outline(mesh, 1.03); if (o.phys !== false) K.statics.push(mesh);
     if (o.phys !== false) { const b = new CANNON.Body({ mass: 0, shape: new CANNON.Cylinder(o.rt ?? r, r, h, 12), position: new CANNON.Vec3(x, y, z) }); b.quaternion.setFromEuler(o.rx || 0, 0, o.rz || 0); world.addBody(b); }
     return mesh;
   };
   K.plane = (w, h, mat, x, y, z, ry = 0, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.receiveShadow = true; scene.add(m); return m; };
-  K.decal = (tex, w, h, x, y, z, ry = 0, opacity = 1) => K.plane(w, h, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), x, y, z, ry);
+  K.decal = (tex, w, h, x, y, z, ry = 0, opacity = 1, glow = false) => K.hung.push([x, z, w, y, h]) && K.plane(w, h, new (R && !glow ? THREE.MeshStandardMaterial : THREE.MeshBasicMaterial)({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), x, y, z, ry);
   // floor, four walls, ceiling. texture repeats roughly once per 2 m
   K.room = (w, d, h, floor, wall, ceil, o = {}) => {
     const t = o.t || 2, oz = o.oz || 0; // oz: the room's centre along z (rooms grow toward the front and keep their back wall)
@@ -42,8 +48,10 @@ function kit({ scene, world, S, items }) {
     K.box(0.2, h, d, wm2, -w / 2 - 0.1, h / 2, oz, { cast: false });
     K.box(0.2, h, d, wm2, w / 2 + 0.1, h / 2, oz, { cast: false });
     if (ceil) K.box(w, 0.2, d, S.surface(ceil, w / t, d / t, o.ceilTint), 0, h + 0.1, oz, { cast: false });
-    K.bounds = [-w / 2 + 0.4, w / 2 - 0.4, oz - d / 2 + 0.4, oz + d / 2 - 0.4];
+    K.bounds = [-w / 2 + 0.4, w / 2 - 0.4, oz - d / 2 + 0.4, oz + d / 2 - 0.4]; K.shell = { w, d, h, oz };
+    K.walls.push(...(o.noBack ? [] : [[0, oz - d / 2, 0, w]]), [0, oz + d / 2, Math.PI, w], [-w / 2, oz, Math.PI / 2, d], [w / 2, oz, -Math.PI / 2, d]);
   };
+  K.dress = theme => { if (R && K.shell) dress(K, S, scene, theme); };
   K.table = (cx, cz, w, d, h, top, leg, o = {}) => {
     const parts = [K.box(w, 0.08, d, top, cx, h - 0.04, cz, { outline: true })];
     if (o.solid) K.box(w - 0.06, h - 0.08, d - 0.06, leg, cx, (h - 0.08) / 2, cz);
@@ -53,7 +61,8 @@ function kit({ scene, world, S, items }) {
       K.slots.push({ x: cx - (cols - 1) * 0.19 + i * 0.38, y: h, z: cz - (rows - 1) * 0.225 + j * 0.45, k: o.k || 'table', w: Math.min(w, d) * 0.6 });
     const ob = [cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2];
     if (o.block !== false) K.obstacles.push(ob);
-    if (!o.solid && h > 0.5) furn('table', parts, ob, Math.round(4 + w)); // counters and pallets stay put
+    const shade = K.blob(cx, cz, w, d);
+    if (!o.solid && h > 0.5) furn('table', parts, ob, Math.round(4 + w)).blob = shade; // counters and pallets stay put
     return h;
   };
   // shelf against a wall. axis 'x' = runs along x (back/front wall), 'z' = runs along z (side wall)
@@ -67,7 +76,7 @@ function kit({ scene, world, S, items }) {
       for (let i = 0; i < n; i++) { const t = -len / 2 + 0.21 + i * (len - 0.42) / Math.max(1, n - 1); K.slots.push({ x: cx + (alongX ? t : 0), y, z: cz + (alongX ? 0 : t), k: 'shelf', max: 0.4, ry: alongX ? 0 : Math.PI / 2 }); }
     }
     const ob = [cx - W / 2, cx + W / 2, cz - D / 2, cz + D / 2]; K.obstacles.push(ob);
-    furn('shelf', parts, ob, 5);
+    furn('shelf', parts, ob, 5).blob = K.blob(cx, cz, W, D);
   };
   K.floor = list => list.forEach(([x, z]) => K.slots.push({ x, y: 0, z, k: 'floor' }));
   K.light = (type, color, intensity, x, y, z, o = {}) => {
@@ -81,13 +90,18 @@ function kit({ scene, world, S, items }) {
       else { l.shadow.camera.near = 0.3; l.shadow.camera.far = 20; } }
     scene.add(l); return l;
   };
-  K.hemi = (sky, ground, i) => scene.add(new THREE.HemisphereLight(sky, ground, i));
+  K.hemi = (up, ground, i) => scene.add(new THREE.HemisphereLight(up, ground, R ? i * 0.6 : i)); // realistic rooms get most of this from light really bouncing about (S.bake)
   K.bulb = (x, y, z, color, intensity, o = {}) => {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(o.r || 0.06, 12, 10), S.mat('emissive', color)); b.position.set(x, y, z); scene.add(b);
-    if (o.cage) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0x222222, wireframe: true })); c.position.copy(b.position); scene.add(c);
-      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, o.cord || 0.6, 4), new THREE.MeshBasicMaterial({ color: 0x111111 })); wire.position.set(x, y + (o.cord || 0.6) / 2 + 0.1, z); scene.add(wire); }
-    const l = K.light('point', color, intensity, x, y - 0.05, z, { dist: o.dist || 9 });
-    K.lamps.push({ meshes: [b], light: l, pos: b.position.clone(), r: (o.r || 0.06) + 0.1 }); // breakable
+    const r = o.r || 0.06, b = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), S.mat('emissive', color)), l = K.light('point', color, intensity, x, y - 0.05, z, { dist: o.dist || 9 }), pos = new THREE.Vector3(x, y, z);
+    b.position.set(x, y, z); scene.add(b);
+    if (o.cord || o.cage) { // hangs from a cord, so it can swing: everything hangs off a pivot at the ceiling
+      const cord = o.cord || 0.6, top = y + cord + 0.1, piv = new THREE.Group(); piv.position.set(x, top, z); scene.add(piv); b.position.set(0, y - top, 0); l.position.set(0, y - top - 0.05, 0); piv.add(b, l);
+      const add = (geo, mat, py) => { const q = new THREE.Mesh(geo, mat); q.position.y = py - top; piv.add(q); return q; }, black = S.mat('plastic', 0x151517);
+      add(new THREE.CylinderGeometry(0.006, 0.006, cord, 6), black, y + 0.1 + cord / 2); add(new THREE.CylinderGeometry(0.02, 0.028, 0.09, 12), black, y + r + 0.05);
+      if (o.cage) { const sh = add(new THREE.CylinderGeometry(0.045, 0.19, 0.13, 28, 1, true), S.mat('paint', K.v(0x24382e, 0x3a4a5a)), y + r + 0.02); sh.material.side = THREE.DoubleSide; add(new THREE.CylinderGeometry(0.03, 0.045, 0.03, 20), sh.material, y + r + 0.1); }
+      K.lamps.push({ meshes: [b], light: l, pos, r: r + 0.1, piv, len: cord + 0.1, vx: 0, vz: 0 }); return l;
+    }
+    K.lamps.push({ meshes: [b], light: l, pos, r: r + 0.1 }); // breakable
     return l;
   };
   // drifting dust in the air, realistic only
@@ -97,7 +111,7 @@ function kit({ scene, world, S, items }) {
     for (let i = 0; i < n; i++) { p[i * 3] = rand(b[0], b[1]); p[i * 3 + 1] = rand(0.2, top); p[i * 3 + 2] = rand(b[2], b[3]); }
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     const dot = canvasTex(32, 32, (c) => { const r = c.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 32, 32); });
-    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.025, map: dot, transparent: true, opacity: 0.55, depthWrite: false, color: 0xfff2dd }));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.009, map: dot, transparent: true, opacity: 0.5, depthWrite: false, color: 0xfff2dd }));
     scene.add(pts); K.updates.push(t => { pts.rotation.y = Math.sin(t * 0.05) * 0.05; pts.position.y = Math.sin(t * 0.3) * 0.05; });
   };
   K.shaft = (x, y, z, w, h, len, rx, ry, color = 0xfff1d0, op = 0.06) => {
@@ -106,7 +120,9 @@ function kit({ scene, world, S, items }) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, h), new THREE.MeshBasicMaterial({ color, map: grad, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     m.geometry.translate(0, -len / 2, 0); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m);
   };
-  K.fixed = (key, x, y, z, ry = 0, o = {}) => items.add(key, x, y, z, ry, o);
+  K.fixed = (key, x, y, z, ry = 0, o = {}) => { K.hung.push([x, z, o.w || 0.8, y, o.h || 1]); return items.add(key, x, y, z, ry, o); };
+  K.sky = (o, bright = 1.2) => { scene.background = sky(o); scene.backgroundIntensity = bright; };
+  K.sun = (dir, dist = 14) => dir.map(v => v / Math.hypot(...dir) * dist);
   K.car = (cx, cz, color) => {
     const group = K.cars.length; K.cars.push({ x: cx, z: cz });
     K.fixed('carbody', cx, 0, cz, 0, { color, group });
@@ -153,11 +169,12 @@ const MIXED = ['gascan', 'bottle', 'bottle', 'cup', 'wineglass', 'vase', 'plate'
 export const SCENES = {
   classic: {
     name: 'Classic rage room', desc: 'Dented plywood, rubber floor, cage lights and spray paint.', exposure: 1, env: 0.45,
+    trim: 'industrial',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       K.room(10, 15, 3.6, 'rubber', 'plywood', 'concreteFloor', { ceilTint: 0x555555, oz: 2.5 });
       scene.background = new THREE.Color(K.v(0x0e0c10, 0x231a33)); scene.fog = new THREE.Fog(K.v(0x0e0c10, 0x231a33), 9, 22);
-      const steel = S.surface('steel', 1, 1), rust = S.surface('rust', 1, 1), wood = S.surface('wood', 1, 1);
+      const steel = S.surface('brushed', 1, 1), rust = K.v(S.mat('paint', 0x3a4048), S.surface('rust', 1, 1)), wood = S.surface('wood', 1, 1);
       K.table(0, -1.6, 3.2, 1.3, 0.92, steel, rust);
       K.table(-3.4, -1.6, 1.3, 1.3, 0.75, wood, rust);
       K.table(3.3, -2.4, 1.2, 1, 0.8, steel, rust);
@@ -190,6 +207,7 @@ export const SCENES = {
   },
   abandoned: {
     name: 'Abandoned building', desc: 'Cracked concrete, broken windows, rubble and daylight.', exposure: 1.15, env: 0.35,
+    trim: 'ruin',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       K.room(11, 16, 3.8, 'concreteFloor', 'blockWall', 'concreteFloor', { noBack: true, ceilTint: 0x777777, oz: 2.5 });
@@ -197,7 +215,9 @@ export const SCENES = {
       const wall = S.surface('blockWall', 2, 1), z = -5.6;
       K.box(11.4, 1.1, 0.25, wall, 0, 0.55, z); K.box(11.4, 1.4, 0.25, wall, 0, 3.1, z);
       for (const [x0, x1] of [[-5.7, -3.3], [-1.7, 1.7], [3.3, 5.7]]) K.box(x1 - x0, 1.3, 0.25, wall, (x0 + x1) / 2, 1.75, z);
-      const sky = new THREE.Mesh(new THREE.PlaneGeometry(40, 14), new THREE.MeshBasicMaterial({ color: K.v(0xdfeaf2, 0x7fb2e6) })); sky.position.set(0, 4, -12); scene.add(sky);
+      if (S.realistic) { K.sky({ top: [92, 132, 176], mid: [168, 192, 212], low: [226, 230, 228], ground: [120, 116, 104], sun: [2, 7, -14], clouds: 0.62 }, 1.8);
+        K.box(60, 0.1, 30, S.surface('grass', 1, 1, 0xb8b498), 0, -0.3, -21, { cast: false, phys: false }); foliage(scene, S, Array.from({ length: 16 }, (_, i) => [-15 + i * 2 + rand(-0.6, 0.6), rand(0.3, 1.4), rand(-15, -11), rand(1, 2.1)])); foliage(scene, S, [[-5, 0.12, -5.1, 0.28], [-3.1, 0.1, -5.2, 0.2], [1.2, 0.08, -5.25, 0.18], [4.9, 0.12, -5, 0.3], [2.3, 0.08, 0.6, 0.16]]); }
+      else { const sk = new THREE.Mesh(new THREE.PlaneGeometry(40, 14), new THREE.MeshBasicMaterial({ color: 0x7fb2e6 })); sk.position.set(0, 4, -12); scene.add(sk); }
       for (const x of [-2.5, 2.5]) { K.fixed('window', x, 1.75, z + 0.05, 0, { w: 1.55, h: 0.6 }); if (x < 0) K.fixed('window', x, 1.12, z + 0.05, 0, { w: 1.55, h: 0.6 }); }
       K.hemi(0xcfe0ff, 0x4a4440, K.v(0.6, 1));
       K.light('dir', 0xfff1d6, K.v(4, 1.4), 2, 7, -14, { target: [0, 0, 0], shadow: true, size: 9 });
@@ -208,7 +228,7 @@ export const SCENES = {
       K.box(0.6, 1.6, 0.6, conc, 3, 0.8, 0.8); K.obstacles.push([2.7, 3.3, 0.5, 1.1]);
       for (let i = 0; i < 6; i++) K.cyl(0.015, rand(0.6, 1.2), rust, 3 + rand(-0.2, 0.2), 1.6 + rand(0.1, 0.5), 0.8 + rand(-0.2, 0.2), { phys: false, outline: false, rz: rand(-0.4, 0.4) });
       const rub = S.mat('stone', 0x8a8580);
-      for (let i = 0; i < 26; i++) { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.08, 0.3), 0), rub); r.position.set(rand(-5, 5), 0.05, pick([rand(-5, -3.8), rand(3, 5)])); r.rotation.set(rand(0, 3), rand(0, 3), 0); r.castShadow = r.receiveShadow = true; scene.add(r); }
+      for (let i = 0; i < 26; i++) { const r = new THREE.Mesh(K.v(null, 1) ? new THREE.DodecahedronGeometry(rand(0.08, 0.3), 0) : rock(rand(0.06, 0.26)), rub); r.position.set(rand(-5, 5), 0.05, pick([rand(-5, -3.8), rand(3, 5)])); r.rotation.set(rand(0, 3), rand(0, 3), 0); r.castShadow = r.receiveShadow = true; scene.add(r); }
       const wood = S.surface('wood', 1, 1);
       K.table(0, -2.2, 2.6, 1, 0.8, wood, rust);
       K.table(-3.8, -1.6, 1.2, 1.2, 0.15, wood, wood, { solid: true });
@@ -230,19 +250,21 @@ export const SCENES = {
   },
   haunted: {
     name: 'Haunted house', desc: 'Peeling wallpaper, candlelight, creepy china and portraits.', exposure: 0.95, env: 0.2,
+    trim: 'victorian',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(9, 13, 3.4, 'oldWood', 'wallpaper', 'oldWood', { wallTint: K.v(0xb0a0a8, undefined), ceilTint: 0x3a2a20, oz: 2 });
+      K.room(9, 13, 3.4, 'oldWood', 'wallpaper', 'oldWood', { floorTint: K.v(0xc89878, undefined), wallTint: K.v(0xc8a8a0, undefined), ceilTint: 0x3a2a20, oz: 2 });
       scene.background = new THREE.Color(K.v(0x07060a, 0x1a1028)); scene.fog = new THREE.FogExp2(K.v(0x0c0a12, 0x1a1028), K.v(0.09, 0.05));
       const stone = S.surface('blockWall', 1, 1, 0x9a8f88), dark = S.mat('wood', 0x3a2618), wood = S.surface('oldWood', 1, 1, 0x8a6a50);
       K.box(2.2, 1.4, 0.6, stone, 0, 0.7, -4.2); K.box(2.6, 0.12, 0.75, dark, 0, 1.46, -4.15, { outline: true }); K.box(1.1, 0.8, 0.2, S.mat('emissive', 0x140805), 0, 0.5, -3.95, { phys: false });
       K.obstacles.push([-1.3, 1.3, -4.5, -3.8]);
       const fire = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.5, 8), S.mat('emissive', 0xff7a20)); fire.position.set(0, 0.35, -3.98); scene.add(fire);
-      const fl = K.light('point', 0xff8a3a, K.v(18, 7), 0, 0.7, -3.6, { dist: 10 });
+      const fl = K.light('point', K.v(0xffa864, 0xff8a3a), K.v(18, 7), 0, 0.7, -3.6, { dist: 10 });
       for (let i = 0; i < 5; i++) K.slots.push({ x: -0.9 + i * 0.45, y: 1.52, z: -4.15, k: 'shelf', max: 0.32 });
       K.table(0, -0.8, 3, 1.2, 0.8, wood, dark);
       K.shelf(-4.2, -1, 2.6, 0.5, [0.9, 1.6, 2.3], dark, dark, 'z');
       K.table(3.9, 1.5, 1, 1.6, 0.85, wood, dark, { solid: true });
+      if (S.realistic) { K.plane(2.6, 3.9, new THREE.MeshStandardMaterial({ map: rug(2.6, 3.9, '#5a1a1e', '#2a1416', '#b08a4a'), roughness: 1 }), 0, 0.006, 1.6, 0, -Math.PI / 2); }
       K.fixed('mirror', 4.42, 1.8, -1.6, -Math.PI / 2, { w: 0.7, h: 1 });
       K.fixed('portrait', -4.42, 1.9, 2.4, Math.PI / 2); K.fixed('portrait', 4.42, 1.9, 1.3, -Math.PI / 2); K.fixed('portrait', -2.4, 2.2, -4.43, 0); K.fixed('portrait', 2.4, 2.2, -4.43, 0);
       K.floor([[-2.2, 1.8], [2.2, 2.6], [-3, -3.4], [1.8, 0.8], [-1.6, 3.4]]);
@@ -257,9 +279,9 @@ export const SCENES = {
       for (const [x, y, z] of [[-1, 1.75, -4.1], [1, 1.75, -4.1], [0, 1.1, -0.8], [3.9, 1.15, 1.5]]) {
         const c = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8), S.mat('plastic', 0xf3ead8)); c.position.set(x, y - 0.12, z); scene.add(c);
         const f = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), S.mat('emissive', 0xffb347)); f.scale.y = 1.8; f.position.set(x, y - 0.01, z); scene.add(f);
-        flames.push(K.light('point', 0xffa040, K.v(3.5, 1.5), x, y + 0.05, z, { dist: 5 }));
+        flames.push(K.light('point', K.v(0xffba74, 0xffa040), K.v(3.5, 1.5), x, y + 0.05, z, { dist: 5 }));
       }
-      K.hemi(0x6a5a8a, 0x100808, K.v(0.22, 0.6));
+      K.hemi(0x7a86b8, 0x201c28, K.v(1, 0.6));
       const moon = K.light('dir', 0x8fa8ff, K.v(0.6, 0.6), 6, 6, 3, { target: [0, 0, 0], shadow: true, size: 6 });
       K.fixed('window', 4.43, 1.9, 3, -Math.PI / 2, { w: 1, h: 1.2 });
       K.updates.push((t) => {
@@ -273,9 +295,10 @@ export const SCENES = {
   },
   office: {
     name: 'Corporate office', desc: 'Cubicles, buzzing lights, monitors and printers.', exposure: 1, env: 0.55,
+    trim: 'office',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(12, 15, 3, 'carpet', 'plaster', null, { oz: 2.5 });
+      K.room(12, 15, 3, 'carpet', 'paint', null, { oz: 2.5, floorTint: K.v(0xa8b4cc, undefined), wallTint: K.v(0xe4e6e4, 0xcfc6e0) });
       scene.background = new THREE.Color(K.v(0x202428, 0x2a3040)); scene.fog = new THREE.Fog(K.v(0x202428, 0x2a3040), 12, 26);
       const tiles = canvasTex(256, 256, (g) => { g.fillStyle = '#e8e6e0'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#b8b4ac'; g.lineWidth = 4; g.strokeRect(0, 0, 256, 256); for (let i = 0; i < 300; i++) { g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); } });
       tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(10, 12);
@@ -287,7 +310,7 @@ export const SCENES = {
       }
       K.light('spot', 0xf4f8ff, K.v(32, 18), 0, 2.95, 0, { target: [0, 0, -0.5], angle: 1.1, pen: 0.8, shadow: true });
       K.hemi(0xf0f4ff, 0x404448, K.v(0.35, 0.9));
-      const desk = S.surface('wood', 1, 1, 0xd8c8b0), leg = S.surface('steel', 1, 1), fabric = S.mat('fabric', 0x5a6a80);
+      const desk = S.surface('wood', 1, 1, 0xd8c8b0), leg = K.v(S.mat('paint', 0x8a9098), S.surface('steel', 1, 1)), fabric = S.mat('fabric', 0x5a6a80);
       for (const [cx, cz] of [[-2.6, -2.2], [2.6, -2.2], [-2.6, 1.2], [2.6, 1.2], [-2.6, 5], [2.6, 5]]) {
         K.table(cx, cz, 2.2, 0.9, 0.75, desk, leg);
         K.box(2.3, 1.4, 0.06, fabric, cx, 0.7, cz - 0.5); K.box(0.06, 1.4, 1, fabric, cx + (cx < 0 ? -1.15 : 1.15), 0.7, cz);
@@ -309,11 +332,12 @@ export const SCENES = {
   },
   kitchen: {
     name: 'Kitchen', desc: 'Tiled walls, shelves of plates, glasses and pans.', exposure: 1, env: 0.6,
+    trim: 'kitchen',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(9, 12, 3, 'tiles', 'plaster', 'plaster', { t: 1.2, wallTint: K.v(0xf2ead8, undefined), oz: 2 });
+      K.room(9, 12, 3, K.v('porcelain', 'tiles'), K.v('subway', 'plaster'), K.v('paint', 'plaster'), { t: 1.2, wallTint: K.v(0xf4f2ea, undefined), floorTint: K.v(0xd8ccb8, undefined), oz: 2 });
       scene.background = new THREE.Color(K.v(0x1a1814, 0x2a2238)); scene.fog = new THREE.Fog(K.v(0x1a1814, 0x2a2238), 10, 22);
-      const cab = S.surface('wood', 1, 1, 0xe8e0d0), top = S.surface('steel', 1, 1), shelfWood = S.surface('wood', 1, 1);
+      const cab = K.v(S.mat('paint', 0x5f7468), S.surface('wood', 1, 1, 0xe8e0d0)), top = K.v(S.surface('marble', 1, 1), S.surface('steel', 1, 1)), shelfWood = S.surface('wood', 1, 1);
       K.table(0, -3.65, 8.6, 0.65, 0.92, top, cab, { solid: true });
       K.shelf(-2.2, -3.8, 3.6, 0.35, [1.55, 2.1], shelfWood, shelfWood, 'x');
       K.shelf(2.2, -3.8, 3.6, 0.35, [1.55, 2.1], shelfWood, shelfWood, 'x');
@@ -344,7 +368,8 @@ export const SCENES = {
       for (const [x, z, ry] of [[0, -W / 2, 0], [0, W / 2, 0], [-W / 2, 0, Math.PI / 2], [W / 2, 0, Math.PI / 2]]) K.box(W, 3, 0.3, brick, x, 1.5, z, { ry, cast: false });
       K.bounds = [-W / 2 + 0.5, W / 2 - 0.5, -W / 2 + 0.5, W / 2 - 0.5];
       const sky = canvasTex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#1d2a4a'); s.addColorStop(0.55, '#c86a4a'); s.addColorStop(1, '#f2b06a'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
-      scene.background = sky; scene.fog = new THREE.Fog(K.v(0xa06a58, 0x5a4060), 14, 40);
+      if (S.realistic) K.sky({ top: [52, 66, 112], mid: [168, 110, 104], low: [246, 168, 104], ground: [70, 56, 54], sun: [-10, 4, -6], sunColor: [255, 214, 150], clouds: 0.5, cloud: [250, 168, 128], shade: [98, 84, 110] }, 1.4); else scene.background = sky;
+      scene.fog = new THREE.Fog(K.v(0xc08468, 0x5a4060), K.v(24, 14), K.v(70, 40));
       K.hemi(0xffc8a0, 0x302830, K.v(0.7, 1));
       K.light('dir', 0xffb070, K.v(3.5, 1.4), -10, 6, -6, { target: [0, 0, 0], shadow: true, size: 10 });
       for (const [x, z] of [[-7, 7], [7, -7]]) { K.cyl(0.08, 5, S.mat('metal', 0x555555), x, 2.5, z); K.bulb(x * 0.95, 5, z * 0.95, 0xfff2d0, K.v(40, 12), { r: 0.15, dist: 20 }); }
@@ -368,11 +393,12 @@ export const SCENES = {
   },
   apartment: {
     name: 'Apartment', desc: 'A whole flat: TV wall, fridge, glass table, bathroom mirror. Walls hide water pipes.', exposure: 1, env: 0.55, pipes: true,
+    trim: 'home',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(10, 12, 2.8, 'oldWood', 'plaster', 'plaster', { t: 1.6, wallTint: K.v(0xb8ac98, 0xd8c8e8), ceilTint: K.v(0x9a9488, undefined), oz: 2 });
+      K.room(10, 12, 2.8, K.v('boards', 'oldWood'), K.v('paint', 'plaster'), K.v('paint', 'plaster'), { t: 1.6, wallTint: K.v(0xc9d0c4, 0xd8c8e8), ceilTint: K.v(0xf4f2ee, undefined), oz: 2 });
       scene.background = new THREE.Color(K.v(0x101420, 0x1e1a30)); scene.fog = new THREE.Fog(K.v(0x101420, 0x1e1a30), 11, 24);
-      const wood = S.surface('wood', 1, 1), dark = S.mat('wood', 0x3a2a20), fab = S.mat('fabric', 0x4a5a6a), white = S.mat('plastic', 0xf0f0ee), tile = S.surface('wallTiles', 1, 1);
+      const wood = S.surface('wood', 1, 1), dark = S.mat('wood', 0x3a2a20), fab = S.mat('fabric', 0x4a5a6a), white = S.mat('plastic', 0xf0f0ee), tile = S.surface(K.v('subway', 'wallTiles'), 1, 1);
       // back wall: two windows onto the night, a TV on a low cabinet between them
       const night = new THREE.MeshBasicMaterial({ color: K.v(0x18243a, 0x2a3a6a) });
       for (const x of [-3, 3]) {
@@ -382,6 +408,8 @@ export const SCENES = {
       }
       K.table(0, -3.7, 2.2, 0.45, 0.5, dark, dark, { solid: true });
       K.fixed('tv', 0, 0.5, -3.7, 0);
+      if (S.realistic) { const P = makeParts(scene); for (const x of [-3, 3]) P.at(0, 0, -4, 0, q => WALL.curtains(q, x, 0.12, 2.3, 1.5, S.mat('fabric', 0x8a9aa8), S.mat('metal', 0x6a6258))); P.done(); K.hung.push([-3, -4, 2.6, 1.2, 2.4], [3, -4, 2.6, 1.2, 2.4]);
+        K.plane(3.4, 2.5, new THREE.MeshStandardMaterial({ map: rug(3.4, 2.5, '#c8bca6', '#4a5a66', '#9a5a44'), roughness: 1 }), 0, 0.006, -0.7, 0, -Math.PI / 2); }
       // living area: sofa facing the TV, glass coffee table
       K.box(2.2, 0.42, 0.85, fab, 0, 0.21, 0.6, { outline: true }); K.box(2.2, 0.5, 0.2, fab, 0, 0.67, 0.95, { outline: true });
       for (const s of [-1, 1]) K.box(0.2, 0.6, 0.85, fab, s * 1.2, 0.3, 0.6, { outline: true });
@@ -389,7 +417,7 @@ export const SCENES = {
       K.fixed('coffeetable', 0, 0.21, -1, 0);
       // kitchen corner: fridge, counter, dining table
       K.fixed('fridge', 4.55, 0.9, -3.55, 0); K.obstacles.push([4.2, 4.9, -3.9, -3.2]);
-      K.table(4.6, -1.6, 0.65, 2.4, 0.92, S.surface('steel', 1, 1), S.mat('wood', 0xe8e0d0), { solid: true });
+      K.table(4.6, -1.6, 0.65, 2.4, 0.92, S.surface(K.v('marble', 'steel'), 1, 1), S.mat(K.v('paint', 'wood'), 0xe8e0d0), { solid: true });
       K.table(3, 1.8, 1.5, 0.9, 0.76, wood, dark);
       // bathroom corner: tiles, sink and mirror
       K.box(0.02, 1.4, 1.8, tile, -4.98, 1.2, 2.6, { outline: false });
@@ -413,7 +441,7 @@ export const SCENES = {
     },
   },
   downtown: {
-    name: 'Downtown', desc: 'A city street at night. Cars, shop windows, a phone booth and a hydrant. The more you wreck, the more heat you draw.', exposure: 1, env: 0.4, heat: true,
+    name: 'Downtown', desc: 'A city street at night. Cars, shop windows, a phone booth and a hydrant. The more you wreck, the more heat you draw.', exposure: 0.62, env: 0.4, heat: true,
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       const L = 30, X = 8; // street runs along z; shop fronts at x = +-X
@@ -426,18 +454,18 @@ export const SCENES = {
       const brick = S.surface('brick', L / 2, 4.5), H = 9;
       for (const s of [-1, 1]) K.box(0.3, H, L, brick, s * (X + 0.15), H / 2, 0, { cast: false });
       const upper = canvasTex(512, 256, (g, w, h) => { g.clearRect(0, 0, w, h); for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) { const lit = Math.random() < 0.35; g.fillStyle = lit ? (Math.random() < 0.5 ? '#ffd890' : '#bfe0ff') : '#141824'; g.fillRect(16 + c * 62, 16 + r * 80, 40, 56); g.strokeStyle = '#2a2420'; g.lineWidth = 4; g.strokeRect(16 + c * 62, 16 + r * 80, 40, 56); } });
-      for (const s of [-1, 1]) K.decal(upper, L, 6, s * (X - 0.01), 6, 0, -s * Math.PI / 2);
+      for (const s of [-1, 1]) K.decal(upper, L, 6, s * (X - 0.01), 6, 0, -s * Math.PI / 2, 1, true);
       const SHOPS = [['PAWN', '#ffc531'], ['LIQUOR', '#ff4f9a'], ['DINER', '#2fd1c0'], ['ARCADE', '#b06aff'], ['PIZZA', '#ff7a2a'], ['LAUNDRY', '#6ab8ff']];
       let n = 0;
       for (const s of [-1, 1]) for (const z of [-9, 0, 9]) {
         const [name, col] = SHOPS[n++], x = s * (X - 0.02), ry = -s * Math.PI / 2;
         const inside = canvasTex(256, 160, (g, w, h) => { g.fillStyle = '#3a2c20'; g.fillRect(0, 0, w, h); g.fillStyle = col; g.globalAlpha = 0.25; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
           for (let k = 0; k < 3; k++) { g.fillStyle = '#5a4434'; g.fillRect(10, 30 + k * 45, w - 20, 6); for (let i = 0; i < 9; i++) { g.fillStyle = ['#d04040', '#40a0d0', '#e0c040', '#60c070'][(i + k) % 4]; g.fillRect(16 + i * 26, 12 + k * 45, 16, 18); } } });
-        K.decal(inside, 3, 1.8, x, 1.4, z, ry);
+        K.decal(inside, 3, 1.8, x, 1.4, z, ry, 1, true);
         K.fixed('window', s * (X - 0.12), 1.4, z, ry, { w: 3, h: 1.8 });
         K.box(3.4, 0.12, 0.12, S.mat('metal', 0x2a2a30), s * (X - 0.08), 2.36, z, { ry, phys: false });
         const sign = canvasTex(512, 128, (g, w, h) => { g.clearRect(0, 0, w, h); g.font = '84px Bungee, Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = col; g.shadowBlur = 24; g.fillStyle = col; g.fillText(name, w / 2, h / 2); g.fillText(name, w / 2, h / 2); });
-        const neon = K.decal(sign, 2.8, 0.7, s * (X - 0.03), 2.9, z, ry);
+        const neon = K.decal(sign, 2.8, 0.7, s * (X - 0.03), 2.9, z, ry, 1, true);
         const glow = K.light('point', new THREE.Color(col).getHex(), K.v(6, 4), s * (X - 0.8), 2.9, z, { dist: 7 });
         K.lamps.push({ meshes: [neon], light: glow, pos: neon.position.clone(), r: 1.2 });
       }
@@ -462,7 +490,7 @@ export const SCENES = {
       K.box(0.4, 0.45, 2, S.mat('wood', 0x6a4a30), 7.1, 0.45, -12, { outline: true }); K.obstacles.push([6.8, 7.8, -13.2, -10.8]);
       const wood = S.surface('wood', 1, 1), rust = S.surface('rust', 1, 1);
       K.table(-6.6, 5, 0.8, 1.6, 1, wood, rust, { solid: true }); // newsstand counter
-      K.table(6.3, 1.6, 0.8, 0.8, 0.75, S.surface('steel', 1, 1), rust); K.table(6.3, -4.2, 0.8, 0.8, 0.75, S.surface('steel', 1, 1), rust); // cafe tables
+      K.table(6.3, 1.6, 0.8, 0.8, 0.75, S.surface(K.v('brushed', 'steel'), 1, 1), rust); K.table(6.3, -4.2, 0.8, 0.8, 0.75, S.surface('steel', 1, 1), rust); // cafe tables
       for (const [x, z] of [[-6.6, -5.5], [6.6, 7.6], [-6.6, 11.5]]) { K.cyl(0.3, 0.9, S.mat('plastic', 0x2a4a2a), x, 0.45, z); K.obstacles.push([x - 0.35, x + 0.35, z - 0.35, z + 0.35]); K.slots.push({ x, y: 0.9, z, k: 'shelf', max: 0.35 }); }
       const walkSlots = [[-6.4, -10], [-6.4, -8], [6.4, -7.5], [6.4, 0], [-6.4, -12.5], [6.4, 11], [-6.4, 13], [6.4, 13.5], [6.4, -2.5], [-6.4, -0.5], [6.4, 4], [-6.4, 7.6], [-6.4, 10.4], [6.4, -9.6]];
       walkSlots.forEach(([x, z]) => K.slots.push({ x, y: 0.12, z, k: 'floor' }));
@@ -499,7 +527,7 @@ export const SCENES = {
       const { scene, S } = ctx, K = kit(ctx), W = 14, D = 14;
       const sand = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#d8ccb0'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(150,130,100,.45)'; g.lineWidth = 2; for (let y = 4; y < h; y += 10) { g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / 40) * 2); g.stroke(); } });
       sand.wrapS = sand.wrapT = THREE.RepeatWrapping; sand.repeat.set(5, 5);
-      K.box(W, 0.2, D, S.mat('plastic', 0xffffff, { map: sand }), 0, -0.1, 0, { cast: false });
+      K.box(W, 0.2, D, K.v(S.surface('raked', 1, 1), S.mat('plastic', 0xffffff, { map: sand })), 0, -0.1, 0, { cast: false });
       K.bounds = [-W / 2 + 0.6, W / 2 - 0.6, -D / 2 + 0.6, D / 2 - 0.6];
       const bamboo = S.mat('paint', K.v(0x8a9a4a, 0x9aae58)), node = S.mat('paint', 0x6a7a34), stalks = [], knots = [];
       for (const [x0, z0, x1, z1] of [[-W / 2, -D / 2, W / 2, -D / 2], [-W / 2, D / 2, W / 2, D / 2], [-W / 2, -D / 2, -W / 2, D / 2], [W / 2, -D / 2, W / 2, D / 2]]) {
@@ -508,11 +536,13 @@ export const SCENES = {
         K.box(Math.abs(x1 - x0) || 0.3, 2.4, Math.abs(z1 - z0) || 0.3, S.mat('plastic', 0), (x0 + x1) / 2, 1.2, (z0 + z1) / 2).visible = false; }
       for (const [geos, mat] of [[stalks, bamboo], [knots, node]]) { const mm = new THREE.Mesh(mergeGeometries(geos), mat); mm.castShadow = true; mm.receiveShadow = true; scene.add(mm); geos.forEach(q => q.dispose()); }
       const sky = canvasTex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#8a96a4'); s.addColorStop(1, '#d4d8d8'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
-      scene.background = sky; scene.fog = new THREE.Fog(0xc8ccd0, 12, 32);
+      if (S.realistic) { K.sky({ top: [128, 142, 158], mid: [176, 186, 194], low: [214, 218, 218], ground: [120, 130, 100], sun: [-6, 10, 4], clouds: 0.85, cloud: [226, 230, 234], shade: [150, 158, 168] }, 1.5); K.box(60, 0.1, 60, S.surface('grass', 1, 1), 0, -0.3, 0, { cast: false, phys: false }); const c = []; for (let i = 0; i < 34; i++) { const a = i / 34 * 6.283, r = rand(9.6, 12.5); c.push([Math.cos(a) * r, rand(1.6, 3.4), Math.sin(a) * r, rand(1.2, 2), 0.9, pick([0.24, 0.27, 0.3, 0.03])]); } foliage(scene, S, c); foliage(scene, S, [[-6.3, 0.2, -3.4, 0.45], [6.3, 0.2, 0.5, 0.4], [-6.3, 0.2, 1.6, 0.38], [5.6, 0.15, -4.7, 0.35], [2, 0.12, -4.9, 0.3]]); }
+      else scene.background = sky;
+      scene.fog = new THREE.Fog(0xc8ccd0, 12, 32);
       // a pond with stepping stones, raked rings around three rocks, stone lanterns, a low wooden deck
-      const pond = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), S.mat('glass', 0x4a7a8a)); pond.rotation.x = -Math.PI / 2; pond.position.set(3.6, 0.012, -3.2); scene.add(pond);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), K.v(new THREE.MeshStandardMaterial({ color: 0x1a3a38, roughness: 0.05, transparent: true, opacity: 0.82 }), S.mat('glass', 0x4a7a8a))); if (S.realistic) for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, e = new THREE.Mesh(rock(rand(0.16, 0.27), undefined, 0.6), S.mat('stone', pick([0x7a7672, 0x8a8680, 0x6a6864]))); e.position.set(3.6 + Math.cos(a) * 1.9, 0.02, -3.2 + Math.sin(a) * 1.9); e.rotation.y = a; e.castShadow = e.receiveShadow = true; scene.add(e); } pond.rotation.x = -Math.PI / 2; pond.position.set(3.6, 0.012, -3.2); pond.receiveShadow = true; scene.add(pond);
       K.obstacles.push([1.9, 5.3, -4.9, -1.5]);
-      for (const [x, z, r] of [[-3.5, -3, 0.6], [-2.6, -2.2, 0.35], [-4.2, -1.8, 0.28], [1.2, 2.6, 0.45]]) { K.cyl(r, r * 1.2, S.mat('stone', 0x7a7672), x, r * 0.5, z, { rt: r * 0.6, seg: 7 });
+      for (const [x, z, r] of [[-3.5, -3, 0.6], [-2.6, -2.2, 0.35], [-4.2, -1.8, 0.28], [1.2, 2.6, 0.45]]) { const bl = K.cyl(r, r * 1.2, S.mat('stone', 0x7a7672), x, r * 0.5, z, { rt: r * 0.6, seg: 7 }); if (S.realistic) { bl.geometry.dispose(); bl.geometry = rock(r * 1.15, undefined, 0.8); }
         const ring = new THREE.Mesh(new THREE.RingGeometry(r + 0.25, r + 0.3, 40), S.mat('paint', 0xb8aa8a)); ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.01, z); scene.add(ring); K.obstacles.push([x - r, x + r, z - r, z + r]); }
       for (const [x, z] of [[-5.6, 5.4], [5.6, 5.4], [-5.6, -5.4]]) { const st = S.mat('stone', 0x8a8682); K.box(0.4, 0.9, 0.4, st, x, 0.45, z); K.box(0.7, 0.12, 0.7, st, x, 1.0, z); K.bulb(x, 1.2, z, 0xffd8a0, K.v(4, 1.6), { r: 0.08, dist: 4 }); K.box(0.8, 0.14, 0.8, st, x, 1.42, z); K.obstacles.push([x - 0.35, x + 0.35, z - 0.35, z + 0.35]); }
       const wood = S.surface('wood', 2, 1); K.table(0, -5.7, 5, 0.9, 0.45, wood, wood, { solid: true });
@@ -533,7 +563,7 @@ export const SCENES = {
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       const W = 10, D = 12, oz = 1, H = 2.5;
-      K.box(W, 0.2, D, S.surface('tiles', 4, 5, 0xd8a888), 0, -0.1, oz, { cast: false });
+      K.box(W, 0.2, D, S.surface(K.v('porcelain', 'tiles'), 4, 5, 0xd8a888), 0, -0.1, oz, { cast: false });
       const brick = S.surface('brick', W / 2, 0.4), frame = S.mat('paint', 0xf2f2ee), wood = S.surface('wood', 1, 1), rust = S.surface('rust', 1, 1);
       for (const [x, z, w, d] of [[0, oz - D / 2, W, 0.25], [0, oz + D / 2, W, 0.25], [-W / 2, oz, 0.25, D], [W / 2, oz, 0.25, D]]) K.box(w, 0.6, d, brick, x, 0.3, z, { cast: false });
       const paneH = H - 0.6, py = 0.6 + paneH / 2;
@@ -548,9 +578,10 @@ export const SCENES = {
       K.box(0.12, 0.12, D, frame, 0, H + 1.4, oz, { phys: false });
       for (let z = oz - D / 2; z <= oz + D / 2 + 0.01; z += 2) for (const s of [-1, 1]) { const b = K.box(rl, 0.08, 0.08, frame, s * W / 4, H + 0.7, z, { phys: false }); b.rotation.z = -s * slope; }
       // the garden outside
-      K.box(70, 0.1, 70, S.mat('fabric', 0x5a8a3a), 0, -0.26, 0, { cast: false, phys: false });
-      for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = rand(11, 15); const h = new THREE.Mesh(new THREE.SphereGeometry(rand(1.2, 2.2), 10, 8), S.mat('fabric', pick([0x3f6a2a, 0x4f7a34, 0x365a22]))); h.position.set(Math.cos(a) * r, rand(0.4, 1.2), oz + Math.sin(a) * r); h.scale.y = 0.8; scene.add(h); }
-      scene.background = new THREE.Color(K.v(0xa8d4f0, 0x9ad0f0)); scene.fog = new THREE.Fog(K.v(0xc8e4f0, 0xb8e0f0), 18, 50);
+      K.box(70, 0.1, 70, K.v(S.surface('grass', 1, 1), S.mat('fabric', 0x5a8a3a)), 0, -0.26, 0, { cast: false, phys: false });
+      if (S.realistic) { const c = []; for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283 + rand(-0.05, 0.05), r = rand(10.5, 17), big = r > 14; c.push([Math.cos(a) * r, big ? rand(2.4, 4.4) : rand(0.4, 1), oz + Math.sin(a) * r, big ? rand(1.8, 3) : rand(0.8, 1.4), 0.85, rand(0.2, 0.3)]); } foliage(scene, S, c); foliage(scene, S, [[-4.6, 0.2, 5.9, 0.4], [4.6, 0.2, -4.6, 0.4], [-4.7, 1.6, 0.9, 0.3], [4.7, 1.5, 0.9, 0.3], [1.9, 2.3, -4.8, 0.35], [-2, 2.3, 6.8, 0.35]]); }
+      else for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = rand(11, 15); const h = new THREE.Mesh(new THREE.SphereGeometry(rand(1.2, 2.2), 10, 8), S.mat('fabric', pick([0x3f6a2a, 0x4f7a34, 0x365a22]))); h.position.set(Math.cos(a) * r, rand(0.4, 1.2), oz + Math.sin(a) * r); h.scale.y = 0.8; scene.add(h); }
+      if (S.realistic) K.sky({ top: [58, 116, 190], mid: [132, 180, 222], low: [214, 228, 234], ground: [110, 130, 80], sun: [6, 9, 4], clouds: 0.45 }, 1.6); else scene.background = new THREE.Color(0x9ad0f0); scene.fog = new THREE.Fog(K.v(0xc8e4f0, 0xb8e0f0), 18, 50);
       // potting benches and a rack along the back
       K.table(-3.7, -2, 1.1, 3, 0.85, wood, rust); K.table(3.7, -2, 1.1, 3, 0.85, wood, rust);
       K.table(-3.7, 3.6, 1.1, 3, 0.85, wood, rust); K.table(3.7, 3.6, 1.1, 3, 0.85, wood, rust);
@@ -566,11 +597,11 @@ export const SCENES = {
     },
   },
   beach: {
-    name: 'Beach shack', desc: 'Calm. A wooden bar open to the sea at sunset. Waves roll in while you break bottles and jars.', exposure: 1.05, env: 0.6, calm: true,
+    name: 'Beach shack', desc: 'Calm. A wooden bar open to the sea at sunset. Waves roll in while you break bottles and jars.', exposure: 0.62, env: 0.6, calm: true,
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       const W = 10, D = 9;
-      const deck = S.surface('oldWood', 4, 4, K.v(0xffe0b8, 0xd8b088)), planks = S.surface('oldWood', 3, 1.5, K.v(0xf0d0a8, 0xc89870)), wood = S.surface('wood', 1, 1), dark = S.mat('wood', 0x5a3a24);
+      const deck = S.surface('oldWood', 4, 4, K.v(0xffd8a8, 0xd8b088)), planks = S.surface('oldWood', 3, 1.5, K.v(0xf0d0a8, 0xc89870)), wood = S.surface('wood', 1, 1), dark = S.mat('wood', 0x5a3a24);
       K.box(W, 0.2, D, deck, 0, -0.1, 0, { cast: false });
       K.box(W, 3, 0.2, planks, 0, 1.5, -D / 2 - 0.1, { cast: false });
       for (const s of [-1, 1]) K.box(0.2, 3, D, planks, s * (W / 2 + 0.1), 1.5, 0, { cast: false });
@@ -579,16 +610,20 @@ export const SCENES = {
       K.box(W, 0.08, 0.08, dark, 0, 1, D / 2 - 0.05, { phys: false }); K.box(W, 0.08, 0.08, dark, 0, 0.55, D / 2 - 0.05, { phys: false }); // railing
       K.box(W, 1.6, 0.3, dark, 0, 0.8, D / 2 + 0.2).visible = false; K.box(W + 2, 6, 0.3, dark, 0, 3, D / 2 + 3).visible = false; // keep things on the deck
       // sand, sea and a sunset sky
-      K.box(90, 0.1, 30, S.mat('fabric', 0xe0c08a), 0, -0.35, D / 2 + 14, { cast: false, phys: false });
+      K.box(90, 0.1, 30, K.v(S.surface('sand', 1, 1), S.mat('fabric', 0xe0c08a)), 0, -0.35, D / 2 + 14, { cast: false, phys: false });
       const seaTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#2a6a8a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { g.strokeStyle = `rgba(255,${180 + Math.random() * 60 | 0},${140 + Math.random() * 80 | 0},${Math.random() * 0.35})`; g.lineWidth = 1 + Math.random() * 2; const y = Math.random() * h, x = Math.random() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10 + Math.random() * 30, y + Math.random() * 2); g.stroke(); } });
       seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping; seaTex.repeat.set(12, 6);
-      const sea = new THREE.Mesh(new THREE.PlaneGeometry(240, 120), S.realistic ? new THREE.MeshStandardMaterial({ map: seaTex, color: 0x9ab8c8, roughness: 0.12, metalness: 0.3 }) : S.mat('plastic', 0x3a7aa0, { map: seaTex }));
+      const waves = S.realistic ? generate('water').nor.clone() : null; if (waves) { waves.needsUpdate = true; waves.repeat.set(70, 35); }
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(240, 120), S.realistic ? new THREE.MeshStandardMaterial({ color: 0x16444e, normalMap: waves, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.12 }) : S.mat('plastic', 0x3a7aa0, { map: seaTex }));
       sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.32, D / 2 + 85); scene.add(sea);
       const foam = new THREE.Mesh(new THREE.PlaneGeometry(90, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.set(0, -0.29, D / 2 + 25.5); scene.add(foam);
-      K.updates.push(t => { seaTex.offset.set(t * 0.004, t * 0.012); foam.position.z = D / 2 + 25.5 + Math.sin(t * 0.8) * 1.4; foam.material.opacity = 0.35 + 0.25 * Math.sin(t * 0.8 + 1.2); });
+      K.updates.push(t => { seaTex.offset.set(t * 0.004, t * 0.012); waves?.offset.set(t * 0.03, t * 0.1); foam.position.z = D / 2 + 25.5 + Math.sin(t * 0.8) * 1.4; foam.material.opacity = 0.35 + 0.25 * Math.sin(t * 0.8 + 1.2); });
       const sky = canvasTex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#2a2a5a'); s.addColorStop(0.45, '#c86a5a'); s.addColorStop(0.7, '#f2a05a'); s.addColorStop(1, '#ffd08a'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
-      scene.background = sky; scene.fog = new THREE.Fog(K.v(0xe8a070, 0xd890a0), 30, 140);
-      const sun = new THREE.Mesh(new THREE.SphereGeometry(4, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffc070, fog: false })); sun.position.set(-14, 3, 120); scene.add(sun);
+      if (S.realistic) { K.sky({ top: [58, 70, 126], mid: [188, 122, 118], low: [255, 190, 120], ground: [60, 80, 90], sun: [-14, 5, 120], sunColor: [255, 226, 168], clouds: 0.46, cloud: [255, 176, 130], shade: [120, 92, 120] }, 1);
+        const P = makeParts(scene); palm(P, S, -7.4, 11, 5.4, 1.1); palm(P, S, 8.2, 9.4, 4.6, -0.9); palm(P, S, 12, 16, 6, 0.7); P.done(); for (let i = 0; i < 9; i++) { const q = new THREE.Mesh(rock(rand(0.2, 0.9)), S.mat('stone', 0x6a625a)); q.position.set(pick([-1, 1]) * rand(7, 22), -0.3, rand(9, 28)); q.castShadow = true; scene.add(q); } }
+      else scene.background = sky;
+      scene.fog = new THREE.Fog(K.v(0xf0b080, 0xd890a0), K.v(50, 30), K.v(260, 140));
+      const sun = new THREE.Mesh(new THREE.SphereGeometry(4, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffc070, fog: false })); sun.position.set(-14, 3, 120); if (!S.realistic) scene.add(sun);
       // the bar: counter, back shelves of bottles, two tables, string lights
       K.table(0, -3.7, 6, 0.7, 1.05, wood, dark, { solid: true });
       K.shelf(0, -4.35, 5.4, 0.3, [1.5, 2.1], wood, dark, 'x');
@@ -605,11 +640,12 @@ export const SCENES = {
   },
   museum: {
     name: 'Museum', desc: 'Priceless vases, marble busts and paintings behind glass. Break the first one and the alarm goes off.', exposure: 1, env: 0.6, museum: true,
+    trim: 'museum',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(14, 18, 4.4, 'tiles', 'plaster', 'plaster', { t: 1.4, floorTint: K.v(0xf4f0e8, 0xe8e0f0), wallTint: K.v(0xe8dcc8, 0xd8cce8), ceilTint: K.v(0xd8d0c0, undefined), oz: 2 });
+      K.room(14, 18, 4.4, K.v('marble', 'tiles'), K.v('paint', 'plaster'), K.v('paint', 'plaster'), { t: 1.4, floorTint: K.v(0xd8cfc0, 0xe8e0f0), wallTint: K.v(0x8f4a42, 0xd8cce8), ceilTint: K.v(0xeae4d8, undefined), oz: 2 });
       scene.background = new THREE.Color(K.v(0x18161a, 0x231a33)); scene.fog = new THREE.Fog(K.v(0x18161a, 0x231a33), 16, 34);
-      const marble = S.mat('stone', 0xf2eee8), brass = S.mat('metal', 0xc8a040), velvet = S.mat('fabric', 0x8a1a2a);
+      const marble = K.v(S.surface('marble', 1, 1), S.mat('stone', 0xf2eee8)), brass = S.mat('metal', 0xc8a040), velvet = S.mat('fabric', 0x8a1a2a);
       for (const x of [-4, 0, 4]) for (const z of [-4, 1, 6]) {
         K.box(0.7, 1.0, 0.7, marble, x, 0.5, z, { outline: true }); K.obstacles.push([x - 0.45, x + 0.45, z - 0.45, z + 0.45]); K.slots.push({ x, y: 1.0, z, k: 'shelf', max: 0.5 });
         if (z === 1) { for (const [dx, dz, ry] of [[0, 0.36, 0], [0, -0.36, 0], [0.36, 0, Math.PI / 2], [-0.36, 0, Math.PI / 2]]) K.fixed('window', x + dx, 1.42, z + dz, ry, { w: 0.7, h: 0.84 });
@@ -627,10 +663,11 @@ export const SCENES = {
     },
   },
   supermarket: {
-    name: 'Supermarket', desc: 'Aisles of bottles, jars and eggs, a freezer wall and trolleys to ram into the displays.', exposure: 1, env: 0.55,
+    name: 'Supermarket', desc: 'Aisles of bottles, jars and eggs, a freezer wall and trolleys to ram into the displays.', exposure: 0.85, env: 0.55,
+    trim: 'store',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(16, 22, 4, 'tiles', 'plaster', 'plaster', { t: 1.2, floorTint: K.v(0xe8e8e4, 0xe0e0e8), wallTint: K.v(0xf0ece0, 0xd8e0e8), oz: 3 });
+      K.room(16, 22, 4, K.v('porcelain', 'tiles'), K.v('paint', 'plaster'), K.v('paint', 'plaster'), { t: 1.2, floorTint: K.v(0xe8e8e4, 0xe0e0e8), wallTint: K.v(0xf0ece0, 0xd8e0e8), oz: 3 });
       scene.background = new THREE.Color(K.v(0x202428, 0x2a3040)); scene.fog = new THREE.Fog(K.v(0x202428, 0x2a3040), 18, 36);
       const board = S.mat('paint', 0xe8e8ec), post = S.mat('metal', 0x8a9098);
       for (const x of [-5.2, -1.7, 1.8, 5.3]) K.shelf(x, 0, 11, 0.55, [0.42, 0.95, 1.5], board, post, 'z');
@@ -650,12 +687,13 @@ export const SCENES = {
     name: 'Tiny town', desc: 'You are a giant. A whole miniature city at your feet: stomp it, kick it, swing at the skyscrapers.', exposure: 1.05, env: 0.6,
     build(ctx) {
       const { scene, S, items } = ctx, K = kit(ctx), W = 14;
-      K.box(W + 6, 0.2, W + 6, S.mat('fabric', K.v(0x5a8a3a, 0x6aaa4a)), 0, -0.1, 0, { cast: false });
+      K.box(W + 6, 0.2, W + 6, K.v(S.surface('grass', 1, 1), S.mat('fabric', 0x6aaa4a)), 0, -0.1, 0, { cast: false });
       for (const [x, z, w, d] of [[0, -(W / 2 + 2), W + 6, 0.3], [0, W / 2 + 2, W + 6, 0.3], [-(W / 2 + 2), 0, 0.3, W + 6], [W / 2 + 2, 0, 0.3, W + 6]]) K.box(w, 2, d, S.mat('plastic', 0), x, 1, z).visible = false;
       K.bounds = [-W / 2 - 1.5, W / 2 + 1.5, -W / 2 - 1.5, W / 2 + 1.5];
-      const road = S.mat('plastic', 0x3a3a40); for (const c of [-4.8, -1.6, 1.6, 4.8]) { K.plane(0.5, W, road, c, 0.004, 0, 0, -Math.PI / 2); K.plane(0.5, W, road, 0, 0.005, c, Math.PI / 2, -Math.PI / 2); }
+      const road = S.mat(K.v('clay', 'plastic'), 0x3a3a40); for (const c of [-4.8, -1.6, 1.6, 4.8]) { K.plane(0.5, W, road, c, 0.004, 0, 0, -Math.PI / 2); K.plane(0.5, W, road, 0, 0.005, c, Math.PI / 2, -Math.PI / 2); }
       const sky = canvasTex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#5a9ae0'); s.addColorStop(1, '#d8ecf8'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
-      scene.background = sky; scene.fog = new THREE.Fog(0xc8e0f0, 14, 40);
+      if (S.realistic) { K.sky({ top: [54, 108, 188], mid: [126, 176, 222], low: [214, 228, 236], ground: [96, 124, 66], sun: [8, 12, 6], clouds: 0.5 }, 1.5); K.box(120, 0.1, 120, S.surface('grass', 1, 1), 0, -0.16, 0, { cast: false, phys: false }); } else scene.background = sky;
+      scene.fog = new THREE.Fog(0xc8e0f0, K.v(20, 14), K.v(60, 40));
       const spawn = () => { // a fresh town: towers downtown, houses at the edges, trees and toy cars
         for (const bx of [-6.4, -3.2, 0, 3.2, 6.4]) for (const bz of [-6.4, -3.2, 0, 3.2, 6.4]) {
           const core = Math.hypot(bx, bz) < 4;
@@ -673,14 +711,15 @@ export const SCENES = {
   },
   restaurant: {
     name: 'Restaurant kitchen', desc: 'The dinner rush. Steel counters, racks of plates, and new orders keep landing on the pass.', exposure: 1, env: 0.6,
+    trim: 'kitchen',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(12, 15, 3.2, 'tiles', 'wallTiles', 'plaster', { t: 0.8, oz: 2 });
+      K.room(12, 15, 3.2, K.v('porcelain', 'tiles'), K.v('subway', 'wallTiles'), K.v('paint', 'plaster'), { t: 0.8, floorTint: K.v(0xb09a8e, undefined), oz: 2 });
       scene.background = new THREE.Color(0x1a1a1c);
-      const steel = S.surface('steel', 2, 1), dark = S.mat('metal', 0x5a5e64);
+      const steel = S.surface(K.v('brushed', 'steel'), 2, 1), dark = K.v(S.surface('brushed', 1, 1, 0xa0a4a8), S.mat('metal', 0x5a5e64));
       K.table(-3, -4.95, 5, 0.9, 0.92, steel, steel, { solid: true }); K.table(3, -4.95, 5, 0.9, 0.92, steel, steel, { solid: true }); // the line along the back
       for (const x of [-4.2, -1.8, 1.8, 4.2]) { K.box(0.9, 0.5, 0.7, S.mat('metal', 0x2a2a2e), x, 1.17, -5.05); for (const dx of [-0.2, 0.2]) K.cyl(0.13, 0.03, S.mat('metal', 0x111114), x + dx, 1.44, -5.05, { outline: false }); }
-      K.box(11.6, 0.7, 0.9, S.mat('metal', 0x9aa0a6), 0, 2.85, -5.0, { cast: false }); // extraction hood
+      K.box(11.6, 0.7, 0.9, K.v(steel, S.mat('metal', 0x9aa0a6)), 0, 2.85, -5.0, { cast: false }); // extraction hood
       K.table(0, 0.2, 6, 0.9, 1.0, steel, dark); // the pass: orders land here
       for (const x of [-2.2, 2.2]) K.bulb(x, 1.9, 0.2, 0xffa860, K.v(14, 5), { r: 0.1, dist: 5 });
       K.table(-5.35, 3.4, 0.9, 3.2, 0.92, steel, dark); K.table(5.35, 3.4, 0.9, 3.2, 0.92, steel, dark);
@@ -696,11 +735,12 @@ export const SCENES = {
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx), W = 22;
       K.box(W, 0.2, W, S.surface('asphalt', 7, 7), 0, -0.1, 0, { cast: false });
-      const rust = S.surface('rust', W / 3, 1);
+      const rust = S.surface(K.v('corrug', 'rust'), W / 3, 1);
       for (const [x, z, ry] of [[0, -W / 2, 0], [0, W / 2, 0], [-W / 2, 0, Math.PI / 2], [W / 2, 0, Math.PI / 2]]) K.box(W, 3.2, 0.3, rust, x, 1.6, z, { ry, cast: false });
       K.bounds = [-W / 2 + 0.5, W / 2 - 0.5, -W / 2 + 0.5, W / 2 - 0.5];
       const sky = canvasTex(4, 256, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#6a7480'); s.addColorStop(1, '#c8c4b8'); g.fillStyle = s; g.fillRect(0, 0, w, h); });
-      scene.background = sky; scene.fog = new THREE.Fog(0xb0aca4, 16, 44);
+      if (S.realistic) K.sky({ top: [96, 112, 132], mid: [156, 168, 178], low: [212, 208, 196], ground: [90, 84, 76], sun: [8, 10, 6], clouds: 0.74, cloud: [236, 236, 232], shade: [134, 140, 150] }, 1.5); else scene.background = sky;
+      scene.fog = new THREE.Fog(0xb0aca4, K.v(26, 16), K.v(80, 44));
       K.hemi(0xdde4ec, 0x40382f, K.v(0.8, 1.1)); K.light('dir', 0xfff2e0, K.v(3, 1.3), 8, 10, 6, { target: [0, 0, 0], shadow: true, size: 12 });
       // the crusher: four posts, a top beam and a heavy plate that comes down on whatever is on the bed
       const steel = S.mat('metal', 0x3a3e44), yellow = S.mat('paint', 0xe0b020), px = 0, pz = -6.5, pw = 2.6, pd = 5;
@@ -720,6 +760,7 @@ export const SCENES = {
   },
   glassworks: {
     name: 'Glass factory', desc: 'Bottles and glasses ride the conveyor belts out of the furnace. Smash them as they roll past.', exposure: 1, env: 0.6,
+    trim: 'works',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
       K.room(16, 16, 5, 'concreteFloor', 'blockWall', 'concreteFloor', { ceilTint: 0x666666, oz: 1.5 });
@@ -745,9 +786,10 @@ export const SCENES = {
   },
   space: {
     name: 'Space station', desc: 'Low gravity: everything drifts when it breaks. Smash a window and the air rushes out into space.', exposure: 1, env: 0.6, space: true,
+    trim: 'station',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(12, 14, 3.4, 'steel', 'steel', 'steel', { t: 1.2, wallTint: K.v(0xc8ccd4, 0x9aa4b8), ceilTint: K.v(0x8a909a, 0x7a8498), oz: 1 });
+      K.room(12, 14, 3.4, K.v('hull', 'steel'), K.v('hull', 'steel'), K.v('hull', 'steel'), { t: 1.2, floorTint: K.v(0x787c84, undefined), wallTint: K.v(0xe8eaee, 0x9aa4b8), ceilTint: K.v(0xb8bcc4, 0x7a8498), oz: 1 });
       scene.background = new THREE.Color(0x05060c); scene.fog = new THREE.Fog(0x05060c, 16, 34);
       const stars = canvasTex(1024, 512, (g, w, h) => { g.fillStyle = '#02030a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(255,255,255,${Math.random()})`; g.fillRect(Math.random() * w, Math.random() * h, Math.random() < 0.1 ? 2 : 1, 1); }
         const gr = g.createRadialGradient(w * 0.7, h * 1.15, h * 0.4, w * 0.7, h * 1.15, h * 0.75); gr.addColorStop(0, '#2a6ac8'); gr.addColorStop(0.7, '#3a8ae0'); gr.addColorStop(0.95, '#a8d0ff'); gr.addColorStop(1, 'rgba(168,208,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(w * 0.7, h * 1.15, h * 0.75, 0, 7); g.fill(); });
@@ -767,11 +809,12 @@ export const SCENES = {
   },
   bowling: {
     name: 'Bowling alley', desc: 'Three lanes of real pins. Roll the bowling ball for strikes, or just wreck the place.', exposure: 1, env: 0.55, bowling: true,
+    trim: 'lounge',
     build(ctx) {
       const { scene, S, items } = ctx, K = kit(ctx);
-      K.room(12, 28, 3.6, 'carpet', 'plaster', 'plaster', { t: 1.6, wallTint: K.v(0x3a2a4a, 0x4a3a6a), floorTint: K.v(0x8a6a9a, undefined), oz: 2 });
+      K.room(12, 28, 3.6, 'carpet', K.v('paint', 'plaster'), K.v('paint', 'plaster'), { t: 1.6, wallTint: K.v(0x8a76a4, 0x4a3a6a), ceilTint: K.v(0x6a6476, undefined), floorTint: K.v(0x8a6a9a, undefined), oz: 2 });
       scene.background = new THREE.Color(K.v(0x100c18, 0x1a1028)); scene.fog = new THREE.Fog(K.v(0x100c18, 0x1a1028), 18, 40);
-      const wood = S.surface('wood', 1, 8, K.v(0xf0d0a0, 0xe8c890)), rail = S.mat('plastic', 0x2a2a30), lanes = [];
+      const wood = S.surface(K.v('boards', 'wood'), 1, 8, K.v(0xffe0b0, 0xe8c890)), rail = S.mat('plastic', 0x2a2a30), lanes = [];
       for (const x of [-3.2, 0, 3.2]) {
         K.box(1.1, 0.02, 20, wood, x, 0.01, -2, { cast: false });
         for (const s of [-1, 1]) K.box(0.08, 0.09, 20, rail, x + s * 0.62, 0.045, -2);
@@ -780,7 +823,7 @@ export const SCENES = {
         lanes.push({ x, pins: [], wait: 0, rolled: false });
       }
       K.box(12, 1.4, 0.4, S.mat('plastic', 0x101014), 0, 2.9, -11.4, { phys: false }); // masking unit over the pins
-      K.decal(sign([['STRIKE', 80, 150]], '#101014', '#ff4f9a', 512, 256), 3, 1.2, 0, 2.95, -11.18, 0);
+      K.decal(sign([['STRIKE', 80, 150]], '#101014', '#ff4f9a', 512, 256), 3, 1.2, 0, 2.95, -11.18, 0, 1, true);
       K.box(12, 0.6, 1.2, S.mat('plastic', 0x15151a), 0, 0.3, -12.6); // the pit
       const rack = lane => { lane.pins.forEach(p => !p.dead && items.remove(p)); lane.pins = []; let k = 0;
         for (let row = 0; row < 4; row++) for (let c = 0; c <= row; c++) { const p = items.add('pin', lane.x + (c - row / 2) * 0.3, 0.02, -10 - row * 0.26, 0); p.body.sleep(); lane.pins.push(p); k++; } lane.rolled = false; lane.wait = 0; };
@@ -788,18 +831,19 @@ export const SCENES = {
       for (const [x, z] of [[-4.6, 9.5], [0, 10.2], [4.6, 9.5]]) K.table(x, z, 1.2, 0.8, 0.76, S.mat('plastic', 0xe8e0d0), S.mat('metal', 0x5a606a));
       K.table(-5.4, 4, 0.7, 3, 0.95, S.mat('plastic', 0x3a2a4a), S.mat('plastic', 0x3a2a4a), { solid: true });
       for (const x of [-3.2, 0, 3.2]) K.light('spot', 0xfff0dc, K.v(18, 10), x, 3.5, -8, { target: [x, 0, -10.5], angle: 0.6, pen: 0.5, shadow: x === 0 });
-      K.light('point', 0xb06aff, K.v(8, 6), 0, 3.2, 6, { dist: 14 }); K.hemi(0xe0d8ff, 0x302030, K.v(0.4, 0.9));
+      K.light('point', K.v(0xd0a8ff, 0xb06aff), K.v(26, 6), 0, 3.2, 6, { dist: 14 }); K.hemi(0xe0d8ff, 0x504050, K.v(1.3, 0.9));
       K.floor([[-5.4, 7], [5.4, 7], [-2, 11], [2, 11]]);
       return { ...K, bowling: true, lanes, rack, restock: () => lanes.forEach(rack), pool: ['bottle', 'bottle', 'beermug', 'cup', 'wineglass', 'mug', 'jar', 'plate', 'speaker', 'lamp'], start: { x: 0, z: 8.5 }, amb: 'bowling', photoSpots: [[-5, 1, 0.5], [5, 1, -0.5]] };
     },
   },
   studio: {
     name: 'Clay studio', desc: 'A life-size clay figure to punch, slap and kick. Dents stay, limbs come off.', exposure: 1, env: 0.5,
+    trim: 'studio',
     build(ctx) {
       const { scene, S } = ctx, K = kit(ctx);
-      K.room(9, 12, 3.2, 'oldWood', 'plaster', 'plaster', { wallTint: K.v(0xe8dfd0, 0xcfc6e0), oz: 1.5 });
+      K.room(9, 12, 3.2, K.v('boards', 'oldWood'), 'plaster', K.v('paint', 'plaster'), { wallTint: K.v(0xe8dfd0, 0xcfc6e0), oz: 1.5 });
       scene.background = new THREE.Color(K.v(0x15120f, 0x231a33)); scene.fog = new THREE.Fog(K.v(0x15120f, 0x231a33), 10, 22);
-      const stone = S.surface('blockWall', 1, 1, 0xe0d8cc), wood = S.surface('wood', 1, 1), steel = S.surface('steel', 1, 1);
+      const stone = S.surface('blockWall', 1, 1, 0xe0d8cc), wood = S.surface('wood', 1, 1), steel = K.v(S.mat('paint', 0x3a4048), S.surface('steel', 1, 1));
       K.box(1.1, 0.06, 1.1, stone, 0, 0.03, -1.2, { outline: true }); K.obstacles.push([-0.6, 0.6, -1.8, -0.6]);
       K.shelf(-4.2, -0.6, 3.2, 0.45, [0.9, 1.6, 2.3], wood, wood, 'z');
       K.shelf(4.2, -0.6, 3.2, 0.45, [0.9, 1.6, 2.3], wood, wood, 'z');

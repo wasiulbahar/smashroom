@@ -7,47 +7,83 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { generate } from './surfaces.js?v=30';
 
-// Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.jpg). color = the flat colour used by the stylized look.
+// Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.jpg), or `gen` for one made in code (surfaces.js).
+// color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
 export const SURF = {
-  plywood: { id: 'plywood', color: 0x6c4f9e },
-  rubber: { id: 'rubber_tiles', color: 0x4a3d5c },
-  concreteFloor: { id: 'concrete_floor_damaged_01', color: 0x6b6670 },
-  blockWall: { id: 'concrete_block_wall', color: 0x8a8494 },
-  brick: { id: 'brick_wall_02', color: 0xa8553f },
-  wallpaper: { id: 'decrepit_wallpaper', color: 0x4d3d5e },
-  oldWood: { id: 'old_wood_floor', color: 0x6a4a34 },
-  carpet: { id: 'dirty_carpet', color: 0x56607a },
-  plaster: { id: 'painted_plaster_wall', color: 0xcfc6e0 },
-  tiles: { id: 'floor_tiles_06', color: 0xd9d6cc },
-  wallTiles: { id: 'dirty_tiles', color: 0x9fd6e0 },
-  asphalt: { id: 'asphalt_02', color: 0x3c3a48 },
-  rust: { id: 'rusty_metal_02', color: 0xb0603c, metal: 0.5 },
-  wood: { id: 'kitchen_wood', color: 0x9b6a43 },
-  steel: { id: 'metal_plate', color: 0x8d96a8, metal: 0.8 },
+  plywood: { id: 'plywood', color: 0x6c4f9e, m: 2.4 },
+  rubber: { id: 'rubber_tiles', color: 0x4a3d5c, m: 2, lift: 1.9 },
+  concreteFloor: { id: 'concrete_floor_damaged_01', color: 0x6b6670, m: 3, lift: 1.7 },
+  blockWall: { id: 'concrete_block_wall', color: 0x8a8494, m: 1.7, lift: 2.2 },
+  brick: { id: 'brick_wall_02', color: 0xa8553f, m: 1.5 },
+  wallpaper: { id: 'decrepit_wallpaper', color: 0x4d3d5e, m: 2 },
+  oldWood: { id: 'old_wood_floor', color: 0x6a4a34, m: 2.6, lift: 1.4 },
+  carpet: { id: 'dirty_carpet', color: 0x56607a, m: 1.6, lift: 1.9 },
+  plaster: { id: 'painted_plaster_wall', color: 0xcfc6e0, m: 2.6, lift: 1.3 },
+  tiles: { id: 'floor_tiles_06', color: 0xd9d6cc, m: 1.6 },
+  wallTiles: { id: 'dirty_tiles', color: 0x9fd6e0, m: 1.5 },
+  asphalt: { id: 'asphalt_02', color: 0x3c3a48, m: 3.2 },
+  rust: { id: 'rusty_metal_02', color: 0xb0603c, metal: 0.5, m: 1.6 },
+  wood: { id: 'kitchen_wood', color: 0x9b6a43, m: 0.9, grain: 'v', lift: 1.25 },
+  steel: { id: 'metal_plate', color: 0x8d96a8, metal: 0.8, m: 0.8, lift: 1.8 },
+  paint: { gen: 'paint', color: 0xd8d0e4, m: 2 },
+  marble: { gen: 'marble', color: 0xe8e2ee, m: 1.4 },
+  subway: { gen: 'subway', color: 0xb8dce4, m: 1.2 },
+  porcelain: { gen: 'porcelain', color: 0xdcdce6, m: 1.2 },
+  brushed: { gen: 'brushed', color: 0x9aa4b4, metal: 1, m: 0.9 },
+  corrug: { gen: 'corrug', color: 0xa0684a, metal: 0.45, m: 1.7 },
+  hull: { gen: 'hull', color: 0x9aa4b8, metal: 0.35, m: 2.2 },
+  sand: { gen: 'sand', color: 0xe0c08a, m: 2.4 },
+  raked: { gen: 'raked', color: 0xe4d8ba, m: 2 },
+  grass: { gen: 'grass', color: 0x6aaa4a, m: 1.5 },
+  boards: { gen: 'plank', color: 0xb98a58, m: 1.1, grain: 'v' },
 };
 
 const loader = new THREE.TextureLoader();
-const texCache = new Map();
-function tex(id, kind, rx, ry) {
-  const k = `${id}_${kind}_${rx}_${ry}`;
-  if (!texCache.has(k)) {
-    const t = loader.load(`assets/textures/${id}_${kind}.jpg`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
-    if (kind === 'diff') t.colorSpace = THREE.SRGBColorSpace;
-    texCache.set(k, t);
-  }
-  return texCache.get(k);
+const texCache = new Map(), pending = new Set();
+// every picture is loaded and sent to the graphics card once; different repeats are light copies that share it
+function base(id, kind) {
+  const k = `${id}_${kind}`; if (texCache.has(k)) return texCache.get(k);
+  let done; const wait = new Promise(r => { done = r; }); pending.add(wait);
+  const fin = () => { t.userData.copies.forEach(c => { c.needsUpdate = true; }); t.userData.ok = true; pending.delete(wait); done(); };
+  const t = loader.load(`assets/textures/${k}.jpg`, fin, undefined, fin); t.userData = { copies: [] };
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (kind === 'diff') t.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(k, t); return t;
 }
+function tex(id, kind, rx, ry) {
+  const k = `${id}_${kind}_${rx}_${ry}`; if (texCache.has(k)) return texCache.get(k);
+  const b = base(id, kind), t = b.clone(); t.userData = {}; t.repeat.set(rx, ry); if (b.userData.ok) t.needsUpdate = true; else b.userData.copies.push(t);
+  texCache.set(k, t); return t;
+}
+// resolves once every texture asked for so far is in (or after `max` ms on a slow connection)
+export const texturesReady = (max = 8000) => Promise.race([Promise.all([...pending]), new Promise(r => setTimeout(r, max))]);
+
+// ---- soft darkening where surfaces meet: worked out from the distance to the room's floor, walls and ceiling, so it costs almost nothing
+export const ROOM_AO = { lo: { value: new THREE.Vector3(-1e3, 0, -1e3) }, hi: { value: new THREE.Vector3(1e3, 1e3, 1e3) } };
+export const setRoomBox = (lo, hi) => { ROOM_AO.lo.value.set(...lo); ROOM_AO.hi.value.set(...hi); };
+const AO_GLSL = `#include <aomap_fragment>
+  { vec3 wp = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz, wn = ( vec4( normal, 0.0 ) * viewMatrix ).xyz, lo = wp - uAoLo, hi = uAoHi - wp; float o = 1.0;
+    vec3 a = step( -0.03, lo ) * ( 0.5 * exp( -max( lo, 0.0 ) / 0.1 ) + 0.42 * exp( -max( lo, 0.0 ) / 0.6 ) ) * clamp( 0.62 - 0.62 * wn, 0.0, 1.0 );
+    vec3 b = step( -0.03, hi ) * ( 0.5 * exp( -max( hi, 0.0 ) / 0.1 ) + 0.42 * exp( -max( hi, 0.0 ) / 0.6 ) ) * clamp( 0.62 + 0.62 * wn, 0.0, 1.0 );
+    o = ( 1.0 - a.x ) * ( 1.0 - a.y ) * ( 1.0 - a.z ) * ( 1.0 - b.x ) * ( 1.0 - b.y ) * ( 1.0 - b.z );
+    reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o; reflectedLight.directDiffuse *= mix( 1.0, o, 0.55 ); }`;
+function aoCompile(sh) { sh.uniforms.uAoLo = ROOM_AO.lo; sh.uniforms.uAoHi = ROOM_AO.hi; sh.fragmentShader = 'uniform vec3 uAoLo;\nuniform vec3 uAoHi;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', AO_GLSL); }
+export const grounded = m => { if (m && (m.isMeshStandardMaterial) && !m.userData.ao) { m.userData.ao = true; m.onBeforeCompile = aoCompile; } return m; };
+// glass without the costly see-through pass: clear when you look straight at it, mirror-like at a glancing angle, highlights at full strength
+function glassCompile(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+  float fr = pow( 1.0 - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) ), 3.0 ), ga = clamp( opacity + fr * 0.22 + max( totalSpecular.r, max( totalSpecular.g, totalSpecular.b ) ), 0.0, 1.0 );
+  outgoingLight = ( totalDiffuse * ( opacity + fr * 0.25 ) + totalSpecular ) / max( ga, 0.02 ); diffuseColor.a = ga;
+  #include <opaque_fragment>`); }
 
 const grad = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
 grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
 const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x140d1f, side: THREE.BackSide });
 
 export const QUALITY = {
-  low: { pr: 1, shadow: 1024, post: false, ssao: false, transmission: false, chunks: 160 },
-  medium: { pr: 1.5, shadow: 1024, post: true, ssao: false, transmission: true, chunks: 260 },
-  high: { pr: 2, shadow: 2048, post: true, ssao: true, transmission: true, chunks: 360 },
+  low: { pr: 1, shadow: 1024, post: false, ssao: false, chunks: 160 },
+  medium: { pr: 1.5, shadow: 1024, post: true, ssao: false, chunks: 260 },
+  high: { pr: 2, shadow: 2048, post: true, ssao: true, chunks: 360 },
 };
 
 // Guess what the device can handle, used for "Auto" quality.
@@ -60,37 +96,39 @@ export function detectGPU(renderer) {
   return { name, mobile, tier: mobile ? 'low' : strong ? 'high' : weak ? 'medium' : 'medium', weak };
 }
 
-let envTex = null;
+let envTex = null, darkEnv = null;
+const lift = (c, k) => new THREE.Color(c).multiplyScalar(k); // several of the photo textures were shot dark; this brings them back to life-like brightness
 export function makeStyle(name, renderer, quality) {
   const realistic = name === 'realistic';
   const mats = new Map();
-  const S = { name, realistic, quality, Q: QUALITY[quality], envI: 0.6, composer: null, grainPass: null };
+  const S = { name, realistic, quality, Q: QUALITY[quality], envI: 1, composer: null, grainPass: null, baked: null, exposure: 1 };
 
   S.mat = (kind, color = 0xffffff, o = {}) => {
     const key = `${kind}|${color}|${o.map ? o.map.uuid : ''}`;
     if (mats.has(key)) return mats.get(key);
     let m;
-    if (kind === 'screen' || kind === 'photo' || kind === 'emissive') {
+    if (kind === 'screen' || kind === 'emissive' || kind === 'photo' && !realistic) {
       m = new THREE.MeshBasicMaterial({ color, map: o.map || null, toneMapped: kind !== 'emissive' });
+      if (realistic && S.Q.post) m.color.multiplyScalar(kind === 'emissive' ? 3 : 1.3); // really brighter than the room, so only lit things glow
     } else if (!realistic) {
       const glass = kind === 'glass' || kind === 'mirror' || kind === 'liquid';
       m = new THREE.MeshToonMaterial({ color: kind === 'mirror' ? 0xbfe6ff : color, gradientMap: grad, transparent: glass, opacity: glass ? 0.72 : 1, map: o.map || null });
     } else {
-      const env = S.envI;
-      if (kind === 'liquid') m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.05, depthWrite: false, envMapIntensity: env });
-      else if (kind === 'glass') {
-        m = S.Q.transmission
-          ? new THREE.MeshPhysicalMaterial({ color, transmission: 0.92, roughness: 0.06, metalness: 0, ior: 1.5, thickness: 0.02, envMapIntensity: env * 1.6, transparent: true, side: THREE.DoubleSide })
-          : new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.4, roughness: 0.05, envMapIntensity: env * 1.6, side: THREE.DoubleSide });
-      } else if (kind === 'mirror') m = new THREE.MeshStandardMaterial({ color: 0xe8eef0, metalness: 1, roughness: 0.03, envMapIntensity: env * 2 });
-      else if (kind === 'ceramic') m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: env });
-      else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.32, envMapIntensity: env * 1.4 });
-      else if (kind === 'paint') m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.4, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: env * 1.2 });
-      else if (kind === 'wood') m = new THREE.MeshStandardMaterial({ color, map: o.map || tex('kitchen_wood', 'diff', 1, 1), roughness: 0.7, envMapIntensity: env * 0.6 });
-      else if (kind === 'stone') m = new THREE.MeshStandardMaterial({ color, map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), roughness: 0.95, envMapIntensity: env * 0.4 });
-      else if (kind === 'clay') m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, envMapIntensity: env * 0.5 });
-      else if (kind === 'fabric') m = new THREE.MeshStandardMaterial({ color, roughness: 1, envMapIntensity: env * 0.3 });
-      else m = new THREE.MeshStandardMaterial({ color, roughness: kind === 'electronics' ? 0.45 : 0.5, metalness: 0, envMapIntensity: env, map: o.map || null });
+      const env = S.envI, C = new THREE.Color(color), sat = 1 - Math.min(C.r, C.g, C.b);
+      if (kind === 'liquid') m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.6, roughness: 0.04, depthWrite: false, envMapIntensity: env });
+      else if (kind === 'glass') { // coloured glass holds back more light than clear glass
+        m = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.05 + 0.5 * sat, roughness: 0.04, envMapIntensity: env, depthWrite: false }); m.onBeforeCompile = glassCompile;
+      } else if (kind === 'mirror') m = new THREE.MeshStandardMaterial({ color: 0xe8eef0, metalness: 1, roughness: 0.02, envMapIntensity: env });
+      else if (kind === 'ceramic') m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: env });
+      else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.34, envMapIntensity: env * 1.15 });
+      else if (kind === 'paint') m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: env });
+      else if (kind === 'wood') { m = new THREE.MeshStandardMaterial({ color: o.map ? color : lift(color, 1.35), map: o.map || tex('kitchen_wood', 'diff', 1, 1), roughness: 0.62, envMapIntensity: env }); if (!o.map) { m.normalMap = tex('kitchen_wood', 'nor', 1, 1); m.normalScale.set(0.5, 0.5); } m.userData = { m: 0.9, grain: 'v' }; }
+      else if (kind === 'stone') { m = new THREE.MeshStandardMaterial({ color: lift(color, 3.4), map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), normalMap: tex('concrete_floor_damaged_01', 'nor', 0.5, 0.5), roughness: 0.92, envMapIntensity: env }); m.userData = { m: 2 }; }
+      else if (kind === 'photo') m = new THREE.MeshStandardMaterial({ color, map: o.map || null, roughness: 0.55, envMapIntensity: env }); // printed or painted: lit like everything else
+      else if (kind === 'clay') m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, envMapIntensity: env });
+      else if (kind === 'fabric') { const w = generate('weave'); m = new THREE.MeshStandardMaterial({ color, map: w.diff, normalMap: w.nor, roughness: 0.95, envMapIntensity: env }); m.userData = { m: 0.35 }; }
+      else m = new THREE.MeshStandardMaterial({ color, roughness: kind === 'electronics' ? 0.42 : 0.48, metalness: 0, envMapIntensity: env, map: o.map || null });
+      if (kind !== 'glass') grounded(m);
     }
     mats.set(key, m); return m;
   };
@@ -99,9 +137,10 @@ export function makeStyle(name, renderer, quality) {
   S.surface = (sname, rx = 1, ry = 1, tint) => {
     const s = SURF[sname], key = `surf|${sname}|${rx}|${ry}|${tint}`;
     if (mats.has(key)) return mats.get(key);
-    const m = realistic
-      ? new THREE.MeshStandardMaterial({ color: tint ?? 0xffffff, map: tex(s.id, 'diff', rx, ry), normalMap: tex(s.id, 'nor', rx, ry), roughnessMap: tex(s.id, 'rough', rx, ry), metalness: s.metal || 0, envMapIntensity: S.envI * 0.7 })
-      : new THREE.MeshToonMaterial({ color: tint ?? s.color, gradientMap: grad });
+    if (!realistic) { const m = new THREE.MeshToonMaterial({ color: tint ?? s.color, gradientMap: grad }); mats.set(key, m); return m; }
+    const t = k => { if (!s.gen) return tex(s.id, k, 1, 1); return generate(s.gen)[k]; };
+    const m = grounded(new THREE.MeshStandardMaterial({ color: lift(tint ?? 0xffffff, s.lift || 1), map: t('diff'), normalMap: t('nor'), roughnessMap: t('rough'), metalness: s.metal || 0, envMapIntensity: S.envI }));
+    m.userData.m = s.m; m.userData.grain = s.grain; m.userData.rep = [rx, ry];
     mats.set(key, m); return m;
   };
 
@@ -116,31 +155,58 @@ export function makeStyle(name, renderer, quality) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = realistic && quality !== 'low' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     renderer.toneMapping = realistic ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = realistic ? (sceneDef.exposure ?? 1) : 1;
+    S.mood = sceneDef.exposure ?? 1; renderer.toneMappingExposure = 1;
     if (realistic) {
       if (!envTex) { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture; pm.dispose(); }
-      scene.environment = envTex;
+      if (!darkEnv) { const pm = new THREE.PMREMGenerator(renderer); darkEnv = pm.fromScene(new THREE.Scene()).texture; pm.dispose(); }
+      scene.environment = sceneDef.open ? envTex : darkEnv; // rooms get their own light bounced back at them, see S.bake
     }
     S.setQuality(quality, scene, camera);
+  };
+
+  // Light bouncing round the room: photograph the room from its middle in every direction and light everything with that,
+  // a few times over, so each picture has the bounces before it. Then set the exposure the way an eye would adapt.
+  S.bake = (scene, at, hide = [], twice = true) => {
+    if (!realistic || !scene.environment || scene.environment === envTex) return;
+    const seen = hide.filter(o => o && o.visible); seen.forEach(o => { o.visible = false; });
+    const pm = new THREE.PMREMGenerator(renderer), holder = new THREE.Scene(), old = S.baked, tm = renderer.toneMapping;
+    holder.position.set(-at.x, -at.y, -at.z); // the generator looks out from the origin, so move the room round it
+    const kids = scene.children.slice(); holder.background = scene.background; holder.fog = scene.fog; kids.forEach(k => holder.add(k));
+    let rt = null; for (let i = 0; i < (twice ? 3 : 1); i++) { holder.environment = rt ? rt.texture : scene.environment; const next = pm.fromScene(holder, 0, 0.1, 100); rt?.dispose(); rt = next; }
+    kids.forEach(k => scene.add(k)); pm.dispose(); renderer.toneMapping = tm;
+    scene.environment = rt.texture; S.baked = rt; old?.dispose(); seen.forEach(o => { o.visible = true; });
+  };
+  const HALF = THREE.DataUtils;
+  S.expose = (scene, at, yaw = 0) => {
+    if (!realistic || scene.environment === envTex) { if (realistic) { S.exposure = S.mood; renderer.toneMappingExposure = S.mood; } return; }
+    const w = 40, h = 24, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera(75, w / h, 0.1, 100), px = new Uint16Array(w * h * 4), tone = [0, 0, 0]; let sum = 0, n = 0; cam.rotation.order = 'YXZ'; cam.position.set(at.x, 1.6, at.z);
+    for (let k = 0; k < 4; k++) { cam.rotation.set(-0.12, yaw + k * Math.PI / 2, 0); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); const wt = k ? 1 : 3;
+      for (let i = 0; i < px.length; i += 4) { const c = [0, 1, 2].map(j => HALF.fromHalfFloat(px[i + j])), l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; if (l < 1.5) c.forEach((v, j) => { tone[j] += v; }); sum += Math.log(0.003 + Math.min(4, l)) * wt; n += wt; } }
+    renderer.setRenderTarget(null); rt.dispose(); const avg = Math.exp(sum / n); S.avg = avg;
+    S.exposure = S.mood * Math.min(3.2, Math.max(0.45, Math.pow(0.17 / avg, 0.62))); renderer.toneMappingExposure = S.exposure;
+    const gr = (tone[0] + tone[1] + tone[2]) / 3 || 1; S.balance = tone.map(v => Math.min(1.3, Math.max(0.8, Math.pow(gr / Math.max(v, 1e-4), 0.42)))); S.grainPass?.uniforms.balance.value.set(...S.balance); // eyes get used to the colour of the light, partly
+    const sc = Math.pow(S.exposure, -0.8); scene.traverse(o => { const m = o.material; if (m?.isMeshBasicMaterial && m.map && !m.userData.sc) { m.userData.sc = sc; m.color.multiplyScalar(sc); } }); // screens and signs keep their own brightness
+ if (S.bloom) S.bloom.threshold = 1.5 / S.exposure;
   };
 
   S.setQuality = (q, scene, camera) => {
     S.quality = q; S.Q = QUALITY[q];
     renderer.setPixelRatio(Math.min(devicePixelRatio, realistic ? S.Q.pr : 2));
     scene.traverse(o => { if (o.isLight && o.castShadow) { o.shadow.mapSize.set(S.Q.shadow, S.Q.shadow); o.shadow.map?.dispose(); o.shadow.map = null; } });
-    if (S.composer) { S.composer.dispose?.(); S.composer = null; }
+    if (S.composer) { S.composer.passes.forEach(p => p.dispose?.()); S.composer.dispose(); S.composer = null; }
     if (realistic && S.Q.post) {
-      const w = innerWidth, h = innerHeight, c = new EffectComposer(renderer);
+      const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio(), c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 })); c.setPixelRatio(pr); // samples: smooth edges
       c.addPass(new RenderPass(scene, camera));
       if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; c.addPass(ao); }
-      c.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.35, 0.5, 0.88));
+      c.addPass(S.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.55, 1.5 / S.exposure));
+      c.addPass(new OutputPass());
       S.grainPass = new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
+        uniforms: { tDiffuse: { value: null }, time: { value: 0 }, balance: { value: new THREE.Vector3(...(S.balance || [1, 1, 1])) } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
-          void main(){ vec4 c=texture2D(tDiffuse,vUv); float n=fract(sin(dot(vUv*vec2(12.9898,78.233)+time,vec2(1.0)))*43758.5453);
-          c.rgb+= (n-0.5)*0.035; float v=smoothstep(0.9,0.3,distance(vUv,vec2(0.5))); c.rgb*=mix(0.6,1.0,v); gl_FragColor=c; }` });
-      c.addPass(S.grainPass); c.addPass(new OutputPass());
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform vec3 balance; varying vec2 vUv;
+          void main(){ vec4 c=texture2D(tDiffuse,vUv); float hl=max(c.r,max(c.g,c.b)); c.rgb*=mix(pow(balance,vec3(.4545)),vec3(1.0),hl*hl*hl); float n=fract(sin(dot(floor(vUv*vec2(1100.,620.))+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453), l=dot(c.rgb,vec3(.3,.6,.1));
+          c.rgb=mix(vec3(l),c.rgb,1.06); c.rgb+=(n-0.5)*0.022*(1.0-l*0.7); float v=smoothstep(0.95,0.35,distance(vUv,vec2(0.5))); c.rgb*=mix(0.74,1.0,v); gl_FragColor=c; }` });
+      c.addPass(S.grainPass); // after tone mapping: a breath of film grain and darker corners
       c.setSize(w, h); S.composer = c;
     }
   };

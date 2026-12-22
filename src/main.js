@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { makeStyle, detectGPU, canvasTex } from './style.js?v=29';
-import { SCENES } from './scenes.js?v=29';
-import { createItems, DEFS } from './items.js?v=29';
-import * as A from './audio.js?v=29';
-import { preloadItemModels } from './models.js?v=29';
-import { createClayFigure, preloadClayBody } from './clay.js?v=29';
-import { createReplay } from './replay.js?v=29';
-import { clayBody } from './clay.js?v=29';
+import { blobTex } from './props.js?v=30';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=30';
+import { SCENES } from './scenes.js?v=30';
+import { createItems, DEFS } from './items.js?v=30';
+import * as A from './audio.js?v=30';
+import { preloadItemModels } from './models.js?v=30';
+import { createClayFigure, preloadClayBody } from './clay.js?v=30';
+import { createReplay } from './replay.js?v=30';
+import { clayBody } from './clay.js?v=30';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -69,17 +70,18 @@ function disposeScene(sc) {
   sc.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => m.dispose?.()); });
 }
 function build() {
-  disposeScene(scene);
+  disposeScene(scene); S?.baked?.dispose(); S?.composer?.passes.forEach(p => p.dispose?.()); S?.composer?.dispose();
   scene = new THREE.Scene();
   world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
   world.allowSleep = true; world.broadphase = new CANNON.SAPBroadphase(world);
   world.defaultContactMaterial.friction = 0.45; world.defaultContactMaterial.restitution = 0.12;
   camera = new THREE.PerspectiveCamera(save.set.fov, innerWidth / innerHeight, 0.05, 80); camera.rotation.order = 'YXZ'; scene.add(camera);
   const def = SCENES[opts.scene];
-  S = makeStyle(opts.mode, renderer, qualityFor()); S.envI = def.env;
+  S = makeStyle(opts.mode, renderer, qualityFor()); S.envI = S.realistic && !def.open ? 1.5 : def.env; setRoomBox([-1e3, 0, -1e3], [1e3, 1e3, 1e3]);
   I = createItems({ scene, world, S, onBreak, onClink });
   I.photo = photoTex;
-  room = def.build({ scene, world, S, items: I });
+  room = def.build({ scene, world, S, items: I }); room.dress?.(def.trim);
+  if (room.shell) { const { w, d, h, oz } = room.shell; setRoomBox([-w / 2, 0, oz - d / 2], [w / 2, h, oz + d / 2]); }
   world.gravity.set(0, room.gravity ?? -9.82, 0); // the space station floats
   { // light budget: below High quality only the strongest few point and spot lights stay on (each one costs on every pixel)
     const cap = vr.on ? 4 : S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
@@ -100,6 +102,22 @@ function build() {
   applyBlackout();
   held = null; hlTarget = null; hlMeshes = []; charging = false; swingT = -1; marks = []; puffs = []; smokers = []; recoil = 0; swingHold = 0; loose = []; wallHits = []; pipes.forEach(P => P.sound?.stop()); pipes = []; resetHeat(); resetTools(); setupOpenWorld(); museumAlarm?.sound?.stop(); museumAlarm = null; breaches.forEach(b => b.sound?.stop()); breaches = [];
 }
+// once the pictures are in: let the light bounce round the room, then set the exposure to suit
+const roomMid = () => { const [a, b, c, d] = room.bounds; return { x: (a + b) / 2, y: 1.5, z: (c + d) / 2 }; };
+const relight = (twice = true) => S.bake(scene, roomMid(), [camera, ...I.list.filter(i => !i.def.fixed).map(i => i.mesh)], twice);
+async function settleLight() {
+  if (!S.realistic || vr.on) return; const sc = scene, light = () => { if (sc !== scene || opts.dark && save.ach.lamps) return; scene.updateMatrixWorld(true); relight(); S.expose(scene, room.start); };
+  let late = false; const all = texturesReady(6e4).then(() => { if (late) light(); }); // slow connection: start anyway, then light the room again once the pictures are in
+  await Promise.race([all, new Promise(r => setTimeout(r, 12000))]); light(); late = true;
+}
+let shades = null;
+const SHADE = new THREE.Object3D();
+function updateShades() { // one draw call: a soft dark patch where each thing at rest meets whatever it stands on
+  if (!S.realistic || vr.on) return; if (shades?.parent !== scene) { shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(), color: 0, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), 160); shades.frustumCulled = false; shades.renderOrder = 1; scene.add(shades); }
+  let n = 0; for (const it of I.list) { if (n >= 160 || it.fixed || it.dead || it.held || it.body.velocity.lengthSquared() > 0.25) continue; const b = it.body; if (b.aabbNeedsUpdate) b.updateAABB(); const lo = b.aabb.lowerBound, hi = b.aabb.upperBound;
+    SHADE.position.set((lo.x + hi.x) / 2, lo.y + 0.006, (lo.z + hi.z) / 2); SHADE.scale.set((hi.x - lo.x) * 1.45, 1, (hi.z - lo.z) * 1.45); SHADE.updateMatrix(); shades.setMatrixAt(n++, SHADE.matrix); }
+  shades.count = n; shades.instanceMatrix.needsUpdate = true;
+}
 const batchSize = () => room.batch ? (S.quality === 'low' ? 40 : room.batch) : Math.min(S.quality === 'low' ? 24 : 36, Math.max(16, Math.ceil(room.slots.length * 0.5))); // bigger rooms hold more
 function spawnPhotos() {
   if (!photoTex || !room.photoSpots) return;
@@ -111,13 +129,13 @@ function spawnPhotos() {
 function buildWeapon(key) {
   const g = new THREE.Group(), add = (geo, kind, c, y, x = 0, z = 0) => { const m = new THREE.Mesh(geo, S.mat(kind, c)); m.position.set(x, y, z); g.add(m); return m; };
   const C = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s), B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  if (key === 'bat') { add(C(0.048, 0.022, 0.86, 16), 'wood', 0xd9a066, 0.43); add(C(0.026, 0.026, 0.22), 'plastic', 0x222222, 0.11); add(new THREE.SphereGeometry(0.032, 10, 8), 'plastic', 0x222222, 0); }
-  if (key === 'hammer') { add(C(0.02, 0.022, 0.85), 'wood', 0xc58b52, 0.425); add(B(0.26, 0.12, 0.12), 'metal', 0x59606e, 0.84); }
+  if (key === 'bat') { add(new THREE.LatheGeometry([[0, 0], [0.026, 0.002], [0.031, 0.012], [0.03, 0.022], [0.017, 0.036], [0.0145, 0.06], [0.0145, 0.2], [0.017, 0.34], [0.024, 0.48], [0.031, 0.6], [0.0335, 0.7], [0.0335, 0.8], [0.031, 0.835], [0.022, 0.855], [0, 0.862]].map(q => new THREE.Vector2(...q)), 28).translate(0, -0.43, 0), 'wood', 0xffdca8, 0.43); for (let i = 0; i < 15; i++) { const w = add(new THREE.TorusGeometry(0.0152, 0.0034, 6, 16), 'fabric', 0x1c1c20, 0.055 + i * 0.0105); w.rotation.x = Math.PI / 2 + 0.12; } }
+  if (key === 'hammer') { add(C(0.016, 0.019, 0.88, 16), 'wood', 0xf0c890, 0.44); for (const [r1, r2, l, x] of [[0.055, 0.055, 0.17, 0], [0.055, 0.045, 0.03, 0.1], [0.045, 0.055, 0.03, -0.1]]) add(C(r1, r2, l, 8), 'metal', 0x6a7078, 0.84, x).rotation.z = Math.PI / 2; add(C(0.021, 0.021, 0.13, 12), 'plastic', 0x26262a, 0.76); add(C(0.021, 0.021, 0.2, 14), 'plastic', 0x1c1c20, 0.1); }
   if (key === 'crowbar') { add(C(0.016, 0.016, 0.78, 8), 'paint', 0xe0342f, 0.39); add(new THREE.TorusGeometry(0.05, 0.016, 8, 12, Math.PI), 'paint', 0xe0342f, 0.78, 0.05); add(B(0.04, 0.05, 0.02), 'metal', 0x59606e, 0); }
   if (key === 'pan') { add(C(0.018, 0.018, 0.4), 'plastic', 0x1a1a1a, 0.2); const p = add(C(0.17, 0.15, 0.04, 24), 'metal', 0x2b2b30, 0.55); p.rotation.x = Math.PI / 2; }
   if (key === 'golf') { add(C(0.008, 0.012, 0.95, 8), 'metal', 0xb8bcc4, 0.47); add(C(0.016, 0.016, 0.24), 'plastic', 0x222222, 0.12); add(B(0.1, 0.04, 0.03), 'metal', 0xd0d4dc, 0.95, 0.04); }
-  if (key === 'goldbat') { add(C(0.048, 0.022, 0.86, 16), 'metal', 0xffc93c, 0.43); add(C(0.026, 0.026, 0.22), 'plastic', 0x222222, 0.11); add(new THREE.SphereGeometry(0.032, 10, 8), 'metal', 0xffc93c, 0); }
-  if (key === 'axe') { add(C(0.02, 0.024, 0.85), 'wood', 0xb07a45, 0.425); add(B(0.2, 0.12, 0.025), 'paint', 0xc0392b, 0.8, 0.07); add(B(0.04, 0.16, 0.012), 'metal', 0xd0d4dc, 0.8, 0.18); add(B(0.06, 0.07, 0.035), 'metal', 0x59606e, 0.8, -0.04); }
+  if (key === 'goldbat') { add(new THREE.LatheGeometry([[0, 0], [0.026, 0.002], [0.031, 0.012], [0.03, 0.022], [0.017, 0.036], [0.0145, 0.06], [0.0145, 0.2], [0.017, 0.34], [0.024, 0.48], [0.031, 0.6], [0.0335, 0.7], [0.0335, 0.8], [0.031, 0.835], [0.022, 0.855], [0, 0.862]].map(q => new THREE.Vector2(...q)), 28).translate(0, -0.43, 0), 'metal', 0xffc93c, 0.43); for (let i = 0; i < 15; i++) { const w = add(new THREE.TorusGeometry(0.0152, 0.0034, 6, 16), 'fabric', 0x1c1c20, 0.055 + i * 0.0105); w.rotation.x = Math.PI / 2 + 0.12; } }
+  if (key === 'axe') { add(C(0.02, 0.024, 0.85), 'wood', 0xb07a45, 0.425); { const blade = (pts, d) => { const q = new THREE.Shape(); q.moveTo(-0.03, 0.04); q.lineTo(0.05, 0.045); q.quadraticCurveTo(0.12, 0.06, pts, 0.1); q.quadraticCurveTo(pts + 0.035, 0, pts, -0.1); q.quadraticCurveTo(0.11, -0.05, 0.05, -0.045); q.lineTo(-0.03, -0.04); const g2 = new THREE.ExtrudeGeometry(q, { depth: d, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.003, bevelSegments: 2 }); g2.translate(0, 0, -d / 2); return g2; }; add(blade(0.15, 0.02), 'paint', 0xb02a20, 0.8); add(blade(0.175, 0.006), 'metal', 0xd8dce2, 0.8); } add(B(0.06, 0.07, 0.035), 'metal', 0x59606e, 0.8, -0.04); }
   if (key === 'katana') { add(C(0.018, 0.018, 0.26, 10), 'fabric', 0x1a1a22, 0.13); add(B(0.1, 0.016, 0.06), 'metal', 0xc8a040, 0.27); add(B(0.032, 0.86, 0.006), 'metal', 0xe8ecf0, 0.71); add(B(0.03, 0.04, 0.006), 'metal', 0xe8ecf0, 1.15); }
   if (key === 'wreck') { add(B(0.09, 0.15, 0.05), 'plastic', 0xf0c020, 0, 0, -0.1); add(B(0.05, 0.025, 0.01), 'plastic', 0xc8202a, 0.04, 0, -0.07); const a = add(C(0.004, 0.004, 0.2, 6), 'metal', 0x2a2a2e, 0.17, 0.03, -0.1); g.userData.pose = 'gun'; }
   if (key === 'blower') { add(B(0.14, 0.16, 0.22), 'plastic', 0xd86a1a, -0.05, 0, 0); const t = add(C(0.04, 0.03, 0.6, 14), 'plastic', 0x2a2a2e, 0, 0, -0.38); t.rotation.x = Math.PI / 2; add(B(0.03, 0.1, 0.03), 'plastic', 0x2a2a2e, 0.09, 0, 0.05); g.userData.pose = 'gun'; }
@@ -170,7 +188,7 @@ let state = 'menu', paused = false, timeLeft = SESSION, score = 0, smashed = 0, 
 let rageMeter = 0, rageUntil = 0, slowUntil = 0, shake = 0, restocking = false, byKind = {}, lastClink = 0;
 let freezeUntil = 0, kick = 0, goldenAt = 0, elapsed = 0, figureDowned = false, targetsHit = 0, boomLight = null, fx = [];
 const freeze = ms => { freezeUntil = Math.max(freezeUntil, performance.now() + ms); };
-const FIREBALL = new THREE.SphereGeometry(1, 20, 14);
+const SOOT = new THREE.Color(0x0c0a09);
 const GOLD = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
 const replay = createReplay($('c'));
 const player = { x: 0, z: 2.6, yaw: 0, pitch: -0.18, bob: 0 };
@@ -184,18 +202,18 @@ function onClink(kind, i, pos) { if (performance.now() - lastClink > 35) { lastC
 
 // ---------- dust, smoke and liquid
 let puffs = [], smokers = [], puffTex = null, smokeT = 0;
-function puff(p, color, n = 3, size = 0.25, rise = 0.3, op = 0.5, life = 1, vel = null) {
+function puff(p, color, n = 3, size = 0.25, rise = 0.3, op = 0.5, life = 1, vel = null, hot = false) {
   if (vr.on && puffs.length > 50) return; // VR: keep the smoke light
-  if (!puffTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); puffTex = new THREE.CanvasTexture(c); }
+  puffTex ||= [0, 1, 2].map(() => canvasTex(128, 128, g => { g.clearRect(0, 0, 128, 128); for (let k = 0; k < 42; k++) { const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * 34, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, r = rand(8, 22), v = Math.max(60, Math.min(255, 185 + (64 - y) * 1.7 + rand(-55, 55))) | 0, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${v},${v},${v},.42)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } })); // billows, lit from above
+  const lit = S.realistic && !hot ? Math.min(1.2, Math.max(0.04, (S.avg ?? 0.2) / 0.22)) : 1; // smoke isn't a lamp: it is only as bright as the room
   for (let i = 0; i < n; i++) {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, color, transparent: true, opacity: op, depthWrite: false }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: pick(puffTex), color, transparent: true, opacity: op, depthWrite: false, rotation: rand(0, 6.28) })); m.material.color.multiplyScalar(lit);
     m.position.set(p.x + rand(-0.1, 0.1), p.y + rand(-0.05, 0.1), p.z + rand(-0.1, 0.1)); m.scale.setScalar(size * 0.5); scene.add(m);
-    puffs.push({ m, v: vel ? new THREE.Vector3(vel.x + rand(-0.6, 0.6), vel.y + rand(-0.3, 0.5), vel.z + rand(-0.6, 0.6)) : new THREE.Vector3(rand(-0.5, 0.5), rise + rand(0, 0.3), rand(-0.5, 0.5)), life: 0, max: rand(0.7, 1.4) * life, size, op });
+    puffs.push({ m, v: vel ? new THREE.Vector3(vel.x + rand(-0.6, 0.6), vel.y + rand(-0.3, 0.5), vel.z + rand(-0.6, 0.6)) : new THREE.Vector3(rand(-0.5, 0.5), rise + rand(0, 0.3), rand(-0.5, 0.5)), life: 0, max: rand(0.7, 1.4) * life, size, op, hot, spin: rand(-0.8, 0.8) });
   }
-  while (puffs.length > 140) { const o = puffs.shift(); scene.remove(o.m); o.m.material.dispose(); }
+  while (puffs.length > 170) { const o = puffs.shift(); scene.remove(o.m); o.m.material.dispose(); }
 }
-const DUST = { glass: 0xe8f4ff, ceramic: 0xe8e2d6, electronics: 0x8a8a92, wood: 0xb89a70, stone: 0xb0aaa2, plastic: 0xd0d0d8, photo: 0xb89a70, explosive: 0x555555 };
+const DUST = { glass: 0x9aa4aa, ceramic: 0xe8e2d6, electronics: 0x8a8a92, wood: 0xb89a70, stone: 0xb0aaa2, plastic: 0xd0d0d8, photo: 0xb89a70, explosive: 0x555555 };
 const LIQUID = { bottle: 0x9a6a2a, beermug: 0xd9a22a, wineglass: 0x7a1030, jug: 0x9fd0ff, teapot: 0x8a5a2a, fishbowl: 0x6fc3ff, watercooler: 0x6fc3ff, jar: 0xc9882a };
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -238,7 +256,7 @@ function onBreak(it, fromHit) {
   const big = d.size > 0.45 || (fromHit && heavyNow);
   puff(p, DUST[d.kind] || 0xbbbbbb, big ? 6 : 3, 0.2 + sz * 0.5, 0.25, d.kind === 'glass' ? 0.25 : 0.5);
   if (d.kind === 'electronics') smokers.push({ p: new THREE.Vector3(p.x, p.y, p.z), until: performance.now() + 2200 });
-  if (LIQUID[it.key]) { I.sparks_(p, 22, LIQUID[it.key]); const h = surfaceHit(new THREE.Vector3(p.x, p.y, p.z), DOWN, 3); if (h) addMark(h.point, h.normal, 'splat', rand(0.35, 0.6) * (it.key === 'watercooler' ? 2 : 1), LIQUID[it.key]); }
+  if (LIQUID[it.key]) { I.sparks_(p, 34, LIQUID[it.key], 'drop'); const h = surfaceHit(new THREE.Vector3(p.x, p.y, p.z), DOWN, 3); if (h) addMark(h.point, h.normal, 'splat', rand(0.35, 0.6) * (it.key === 'watercooler' ? 2 : 1), LIQUID[it.key]); }
   shake = Math.max(shake, big ? 0.3 : 0.18);
   if ((fromHit && big) || it.thrown) slowUntil = performance.now() + (it.thrown ? 220 : 170);
   flash(big ? 0.2 : 0.1);
@@ -286,13 +304,12 @@ function explode(p, src) {
   for (const f of room.furniture) { if (f.dead) continue; const c = f.parts[0].position, d = c.distanceTo(P); if (d < R + 0.6) { f.hp -= 7 * (1 - d / (R + 0.6)) + 2; if (f.hp <= 0) collapse(f, c.clone().sub(P).setY(0).normalize()); } }
   for (const L of room.lamps) if (!L.broken && L.pos.distanceTo(P) < R + 0.5) breakLamp(L);
   for (const f of room.furniture) if (!f.dead && f.parts[0].position.distanceTo(P) < R + 0.8) ignite(f, true);
-  A.at(P, () => A.SFX.boom()); puff(P, 0x3a3632, 8, 1.1, 0.8, 0.6);
+  A.at(P, () => A.SFX.boom()); puff(P, 0x3a3632, 5, 1.2, 1.3, 0.5, 2.4);
   if (Math.hypot(P.x - player.x, P.z - player.z) < 5) { deafUntil = now + 1500; A.SFX.ring(); }
   shake = Math.max(shake, 0.7); flash(0.5); freeze(110); slowUntil = now + 700; vibrate(150); kick = Math.min(0.12, kick + 0.08);
-  for (const [color, grow, max, op] of [[0xffa040, 2.4, 0.5, 1], [0x2a2622, 3, 1.3, 0.55]]) {
-    const ball = new THREE.Mesh(FIREBALL, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, toneMapped: false, depthWrite: false }));
-    ball.position.copy(P); ball.scale.setScalar(0.2); scene.add(ball); fx.push({ mesh: ball, life: 0, max, grow, op });
-  }
+  for (let k = 0; k < 26; k++) { const a = rand(0, 6.28), u = rand(0.2, 1), v = rand(1.5, 6); puff(P, 0xffffff, 1, rand(0.45, 1.05), 0, 0.95, rand(0.7, 1.5), { x: Math.cos(a) * v * (1 - u * 0.5), y: u * v * 0.9 + 0.6, z: Math.sin(a) * v * (1 - u * 0.5) }, true); } // rolling fire that turns to smoke
+  if (P.y < 1.4) for (let k = 0; k < 14; k++) { const a = k / 14 * 6.28; puff(new THREE.Vector3(P.x, 0.12, P.z), 0xa89c8c, 1, 0.55, 0.05, 0.4, 0.8, { x: Math.cos(a) * 7, y: 0.1, z: Math.sin(a) * 7 }); } // the shock kicks dust out along the floor
+  for (const L of room.lamps) if (!L.broken) { const d = L.pos.distanceTo(P); if (d < 9) swingLamp(L, P, 7 / (1 + d)); }
   boomLight.position.copy(P); boomLight.intensity = S.realistic ? 140 : 40;
   I.sparks_(P, 40, 0xffb347); markNear(P, 'splat', 1.3, 0x161210);
   if (state === 'play') { popup('BOOM!', { x: P.x, y: P.y + 0.5, z: P.z }, 'big'); addScore(25, P, 'small'); }
@@ -393,7 +410,7 @@ function doHit() {
     const h = surfaceHit(origin, fwd, CW.reach + 0.3), f = h && h.object.userData.furn;
     if (f && !f.dead) { hitFurniture(f, h, dir, 1.5 * (CW.power || 1) * (heavyNow ? 2 : 1) * (W.hands && atk !== 'held' ? 0.5 : 1)); if (atk === 'held') heldImpact(true); return; }
     if (h && h.normal.y < 0.7 && (!W.hands || atk === 'held')) damageWall(h);
-    if (h && (!W.hands || atk === 'held')) { addMark(h.point, h.normal, 'crack', heavyNow ? 0.55 : 0.34); A.at(h.point, () => A.SFX.thud('wood', 0.8 + chargeK * 0.4, 0.9)); puff(h.point, 0xb0aaa2, 2, 0.2, 0.1, 0.4); I.sparks_(h.point, 6, 0xbbb4aa); shake = Math.max(shake, 0.08 + chargeK * 0.1); recoil = 1; freeze(25); }
+    if (h && (!W.hands || atk === 'held')) { addMark(h.point, h.normal, 'crack', heavyNow ? 0.55 : 0.34); A.at(h.point, () => A.SFX.thud('wood', 0.8 + chargeK * 0.4, 0.9)); puff(h.point, 0xb0aaa2, 2, 0.2, 0.1, 0.4); I.sparks_(h.point, 9, 0xbbb4aa, 'grit'); if (heavyNow) room.lamps.forEach(L => swingLamp(L, h.point, 0.5)); shake = Math.max(shake, 0.08 + chargeK * 0.1); recoil = 1; freeze(25); }
     else shake = Math.max(shake, 0.02);
   }
 }
@@ -417,6 +434,11 @@ function clayHit(res, dir) {
   if (res.lost.length) { A.at(p, () => { A.SFX.bag(1, 0.72); A.SFX.land('stone', 0.6); }); slowUntil = performance.now() + 200; flash(0.12); freeze(70); vibrate(60); }
   if (res.collapsed) { banner('Sculpture smashed!'); addScore(80, p, 'big'); figureDowned = true; }
 }
+// send something flying: heavy things barely move, and hitting it off-centre sets it spinning the way it really would
+function knock(it, dir, at) {
+  const b = it.body, q = b.position, sz = Math.max(0.12, it.def.size), v = CW.knock * Math.min(1.35, 1 / Math.pow(Math.max(0.3, it.def.mass || 1), 0.38)), w = new THREE.Vector3(at.x - q.x, at.y - q.y, at.z - q.z).cross(dir).multiplyScalar(v * 1.6 / (sz * sz + 0.04)).clampLength(0, 16);
+  b.wakeUp(); it.born = 0; b.velocity.set(dir.x * v, dir.y * v * 0.5 + Math.min(2, v * 0.3), dir.z * v); b.angularVelocity.set(w.x + rand(-1.5, 1.5), w.y + rand(-1.5, 1.5), w.z + rand(-1.5, 1.5));
+}
 function hitItem(it, dir) {
   const rage = performance.now() < rageUntil, p = it.body.position, kind = it.def.kind;
   if (it.key === 'target') { toast('Throw something at it!'); return; }
@@ -430,7 +452,7 @@ function hitItem(it, dir) {
     if (it.group != null) { carAlarm(it.group); addHeat(2); }
     it.pop = 1; shake = Math.max(shake, 0.12); I.sparks_(at, 8, 0xffd27a); addScore(it.def.pts, p, 'small'); recoil = 1; freeze(14 + 40 * hw);
     if (it.key === 'pan' || it.key === 'saucepan') for (const o of I.list) if (o !== it && !o.dead && !o.fixed && !o.held && o.body.position.distanceTo(it.body.position) < 0.6) { o.body.wakeUp(); o.thrown = true; o.body.velocity.set(rand(-1, 1), 6, rand(-1, 1)); emit('flip'); } // hit a pan and whatever is on it flies
-    if (!it.fixed) { if (h) damageDecal(it, h, 'dent', Math.min(0.2, it.def.size * 0.6)); it.body.wakeUp(); it.body.velocity.set(dir.x * CW.knock, dir.y * CW.knock * 0.5 + 2, dir.z * CW.knock); it.body.angularVelocity.set(rand(-12, 12), rand(-12, 12), rand(-12, 12)); }
+    if (!it.fixed) { if (h) damageDecal(it, h, 'dent', Math.min(0.2, it.def.size * 0.6)); knock(it, dir, at); }
     else { const sh = surfaceHit(camera.getWorldPosition(v1), camera.getWorldDirection(v2), CW.reach + 2.5, it.mesh.children); if (sh) addMark(sh.point, sh.normal, 'dent', heavyNow ? 0.45 : 0.3); }
     return;
   }
@@ -446,7 +468,7 @@ function hitItem(it, dir) {
   if (h) damageDecal(it, h, 'crack', Math.min(0.3, Math.max(0.1, it.def.size * 0.45)));
   if (kind === 'electronics') { crackScreen(it); it.smoking = true; I.sparks_(at, 10, 0xffc531); }
   puff(at, DUST[kind] || 0xbbbbbb, 2, 0.18, 0.2, 0.4);
-  if (!it.fixed) { it.body.wakeUp(); it.born = 0; it.body.velocity.set(dir.x * CW.knock, dir.y * CW.knock * 0.5 + 2, dir.z * CW.knock); it.body.angularVelocity.set(rand(-10, 10), rand(-10, 10), rand(-10, 10)); }
+  if (!it.fixed) knock(it, dir, at);
   for (let i = 0; i < 5; i++) I.shard(kind, Math.min(0.3, it.def.size) * rand(0.06, 0.13), it.color, at, it.fixed ? new CANNON.Vec3() : it.body.velocity, dir, 2, 0.15, I.photo);
   A.at(at, () => { if (W.hands && atk !== 'held') A.SFX[atk === 'slap' ? 'slap' : atk === 'kick' ? 'kick' : 'punch'](0.8); A.SFX.thud(kind, lv, Math.max(0.75, 1.25 - it.def.size * 0.5)); if (kind === 'electronics') A.SFX.plastic(0.5, 1.2); });
   shake = Math.max(shake, 0.05 + 0.18 * hw); flash(0.03 + 0.05 * hw);
@@ -469,9 +491,9 @@ function findGrabTarget() {
 function setHighlight(it) {
   if (hlTarget === it) return;
   for (const m of hlMeshes) m.parent?.remove(m); hlMeshes = []; hlTarget = it;
-  if (!it) return;
+  if (!it) return; HL.opacity = S.realistic ? 0.4 : 0.85;
   const list = []; it.mesh.traverse(m => { if (m.isMesh && !m.userData.ol && !m.userData.hl && !m.userData.gold) list.push(m); });
-  for (const m of list) { const h = new THREE.Mesh(m.geometry, HL); h.userData.hl = true; h.scale.setScalar(1.09); m.add(h); hlMeshes.push(h); }
+  for (const m of list) { const h = new THREE.Mesh(m.geometry, HL); h.userData.hl = true; h.scale.setScalar(S.realistic ? 1.05 : 1.09); m.add(h); hlMeshes.push(h); }
 }
 function grab(it) {
   if (!it || held) return;
@@ -532,7 +554,8 @@ function markTex(type) {
     for (let k = 0; k < 18; k++) { const r = g.createRadialGradient(0, 0, 0, 0, 0, 1); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(1, 'rgba(255,255,255,0)');
       const x = 64 + rand(-30, 30), y = 64 + rand(-30, 30), s = rand(14, 34); g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = r; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore(); }
   } else if (type === 'powder') { // fine dust from broken china and plaster
-    for (let k = 0; k < 900; k++) { const a = rand(0, 6.28), r = Math.pow(Math.random(), 0.6) * 60; g.fillStyle = `rgba(255,255,255,${rand(0.08, 0.5)})`; g.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, rand(1, 2.5), rand(1, 2.5)); }
+    const lobe = Array.from({ length: 9 }, () => rand(0.45, 1)), edge = a => { const q = a / 6.2832 * 9, i = Math.floor(q) % 9, t = q % 1; return lobe[i] * (1 - t) + lobe[(i + 1) % 9] * t; };
+    for (let k = 0; k < 3200; k++) { const a = rand(0, 6.283), r = Math.pow(Math.random(), 0.9) * 62 * edge(a), z = rand(0.4, 1.3); g.fillStyle = `rgba(255,255,255,${rand(0.05, 0.4) * (1.1 - r / 62)})`; g.fillRect(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, z, z); }
   } else if (type === 'puddle') { // a spill: irregular blob with a soft edge
     const pts = []; for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; pts.push([64 + Math.cos(a) * rand(34, 58), 64 + Math.sin(a) * rand(34, 58)]); }
     g.filter = 'blur(3px)'; g.fillStyle = '#fff'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.fill(); g.filter = 'none';
@@ -547,7 +570,7 @@ function markTex(type) {
 }
 let marks = [];
 function addMark(point, normal, type, size, color = 0xffffff) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: markTex(type), color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new (S.realistic ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ map: markTex(type), color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); // lit, so a mark in a dark corner stays dark
   m.position.copy(point).addScaledVector(normal, 0.004); m.lookAt(v4.copy(point).add(normal)); m.rotateZ(rand(0, 6.28)); scene.add(m); marks.push(m);
   if (marks.length > 160) { const o = marks.shift(); scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
 }
@@ -699,14 +722,17 @@ function collapse(f, dir) {
     else loose.push({ mesh: m, body });
   }
   for (const it of I.list) if (!it.dead && !it.held) { it.body.wakeUp(); it.born = 0; }
+  if (f.blob) f.blob.visible = false;
   const c = f.parts[0].position.clone();
   A.at(c, () => { A.SFX.crack(0.85, rand(0.85, 1)); A.SFX.crack(0.45, rand(1.1, 1.3)); A.SFX.wood(0.7, 0.7); A.SFX.body(1.2); A.SFX.land('wood', 1); });
   shake = Math.max(shake, 0.4); slowUntil = performance.now() + 500; freeze(80); flash(0.15); vibrate(120); puff(c, 0xb0a090, 8, 0.8, 0.4, 0.5);
   if (state === 'play') { addScore(60, c, 'big'); popup(f.name === 'shelf' ? 'Shelf down!' : 'Table down!', { x: c.x, y: c.y + 0.5, z: c.z }, 'small'); bumpCombo(); }
   emit('collapse');
 }
+// push a hanging lamp away from a hit or a blast
+function swingLamp(L, from, k) { if (!L.piv) return; const dx = L.pos.x - from.x, dz = L.pos.z - from.z, d = Math.hypot(dx, dz) || 1; L.vz += dx / d * k; L.vx -= dz / d * k; }
 function breakLamp(L) {
-  if (L.broken) return; L.broken = true; L.base = L.light.intensity; L.dying = performance.now() + 450;
+  if (L.broken) return; L.broken = true; L.base = L.light.intensity; L.dying = performance.now() + 450; swingLamp(L, player, 5);
   A.at(L.pos, () => { A.SFX.glass(0.8, 1.2); A.SFX.zap(0.9); }); I.sparks_(L.pos, 18, 0xffe9a0);
   for (let i = 0; i < 6; i++) I.shard('glass', rand(0.01, 0.025), 0xfff6e0, L.pos, new CANNON.Vec3(), new THREE.Vector3(0, -1, 0), 1, 0.1);
   if (state === 'play') { addScore(20, L.pos, 'small'); bumpCombo(); }
@@ -714,8 +740,10 @@ function breakLamp(L) {
 }
 function updateLamps(now) {
   for (const L of room.lamps) {
+    if (L.piv && (L.vx || L.vz || L.piv.rotation.x || L.piv.rotation.z)) { const r = L.piv.rotation, dt = Math.min(0.03, (now - (L.t || now)) / 1000), g = 9.8 / L.len; L.vx -= (g * Math.sin(r.x) + L.vx * 0.5) * dt; L.vz -= (g * Math.sin(r.z) + L.vz * 0.5) * dt; r.x += L.vx * dt; r.z += L.vz * dt; if (Math.abs(r.x) + Math.abs(r.z) + Math.abs(L.vx) + Math.abs(L.vz) < 0.004) L.vx = L.vz = r.x = r.z = 0; }
+    L.t = now;
     if (!L.dying) continue;
-    if (now > L.dying) { L.dying = 0; L.light.intensity = 0; L.meshes.forEach(m => { m.visible = false; m.userData.broken = true; }); }
+    if (now > L.dying) { L.dying = 0; L.light.intensity = 0; L.meshes.forEach(m => { m.visible = false; m.userData.broken = true; }); if (!(opts.dark && save.ach.lamps)) relight(false); }
     else { const on = Math.random() < 0.45; L.light.intensity = on ? L.base : 0; L.meshes.forEach(m => { m.visible = on; }); } // sputters, then goes dark
   }
   for (const it of I.list) if (it.thrown && !it.dead) for (const L of room.lamps) if (!L.broken && L.pos.distanceTo(it.mesh.position) < L.r + it.def.size * 0.5) breakLamp(L);
@@ -837,7 +865,7 @@ function afterBreak(it, p) {
 }
 function spill(p, color, size) {
   const fl = surfaceHit(new THREE.Vector3(p.x, p.y + 0.05, p.z), new THREE.Vector3(0, -1, 0), 3); if (!fl || fl.normal.y < 0.7) return;
-  const mat = S.realistic ? new THREE.MeshStandardMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: 0.82, roughness: 0.04, metalness: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })
+  const mat = S.realistic ? new THREE.MeshStandardMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: 0.82, roughness: 0.16, envMapIntensity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })
     : new THREE.MeshBasicMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6.28); m.position.copy(fl.point).y += 0.006; m.scale.setScalar(0.05); scene.add(m);
   spills.push({ m, target: 0.35 + size * 1.6, t: 0 }); A.at(fl.point, () => A.SFX.splash(0.25));
@@ -2288,6 +2316,7 @@ function breakThrough(h) {
   if (L < CW + 0.6 || H < 2.4) return false;
   const u = Math.max(cu - L / 2 + CW / 2 + 0.2, Math.min(cu + L / 2 - CW / 2 - 0.2, alongX ? h.point.x : h.point.z));
   world.removeBody(wall.userData.body); scene.remove(wall); room.statics.splice(room.statics.indexOf(wall), 1);
+  for (const p of scene.children) if (p.userData.prop) { const a = p.geometry.attributes.position; for (let i = 0; i < a.count; i += 3) { const x = (a.getX(i) + a.getX(i + 1) + a.getX(i + 2)) / 3, z = (a.getZ(i) + a.getZ(i + 1) + a.getZ(i + 2)) / 3; if (Math.abs((alongX ? x : z) - u) < DW / 2 + 0.25 && Math.abs((alongX ? z : x) - wc) < 0.4 && a.getY(i) < DH + 0.3) for (let k = 0; k < 3; k++) a.setXYZ(i + k, 0, -9, 0); } a.needsUpdate = true; }
   const mat = wall.material, XZ = (a, b) => alongX ? [a, b] : [b, a];
   const box = (lu, ly, lw, pu, py, pw, m = mat) => { if (lu < 0.02) return; const [sx, sz2] = XZ(lu, lw), [px, pz] = XZ(pu, pw); room.box(sx, ly, sz2, m, px, py, pz, { cast: false }); };
   const a0 = cu - L / 2, a1 = u - DW / 2, b0 = u + DW / 2, b1 = cu + L / 2;
@@ -2353,7 +2382,7 @@ async function startSession() {
   A.initAudio(); A.setVolume(save.vol); A.setRoom(opts.scene);
   if (opts.scene === 'studio') { $('start').textContent = 'Loading…'; await Promise.race([headReady, new Promise(r => setTimeout(r, 20000))]); $('start').textContent = 'Start smashing'; }
   if (opts.mode === 'realistic' && modelsReady) { $('start').textContent = 'Loading…'; await modelsReady; $('start').textContent = 'Start smashing'; }
-  build(); startMic();
+  build(); if (S.realistic) { $('start').textContent = 'Loading…'; await settleLight(); $('start').textContent = 'Start smashing'; } startMic();
   Object.assign(player, { x: room.start.x, z: room.start.z, yaw: 0, pitch: -0.18 });
   timeLeft = room.zen ? Infinity : opts.gm === 'targets' ? 90 : opts.gm === 'classic' ? SESSION : Infinity; document.body.classList.toggle('zen', !!room.zen);
   score = 0; smashed = 0; combo = 0; bestCombo = 0; rageMeter = 0; rageUntil = 0; byKind = {}; restocking = false; throws = 0;
@@ -2596,6 +2625,9 @@ function updatePlayer(dt) {
   }
   pushOutOfCars(); pushTrolleys(mx * c + mz * s, -mx * s + mz * c, len);
   if (len > 0.1) {
+    const wx = mx * c + mz * s, wz = -mx * s + mz * c, nudge = (b, m) => { const dx = b.position.x - player.x, dz = b.position.z - player.z, d = Math.hypot(dx, dz); if (d > 0.36 || b.position.y > 0.45 + floorY || dx * wx + dz * wz < 0) return false; const k = 1.9 / Math.max(1, m); b.wakeUp(); b.velocity.x += (wx * 1.1 + dx) * k * 0.5; b.velocity.z += (wz * 1.1 + dz) * k * 0.5; b.velocity.y += 0.25 * k; b.angularVelocity.x += wz * 3 * k; b.angularVelocity.z -= wx * 3 * k; return true; };
+    for (const q of I.chunks) if (nudge(q.body, 1) && Math.random() < 0.05) onClink(q.kind, 0.18, q.body.position);
+    for (const q of I.list) if (!q.fixed && !q.held && !q.dead && q.def.mass < 6) nudge(q.body, q.def.mass);
     player.bob += dt * 9;
     const ph = Math.floor(player.bob / Math.PI);
     if (ph !== lastStep) { lastStep = ph; // a footstep; crunch if there's broken glass or china underfoot
@@ -2616,6 +2648,7 @@ function poseHands() {
   if (atk === 'slap') { R.visible = false; palm.visible = true; palm.position.set(0.42 - 0.75 * j, -0.12 + 0.04 * j, -0.55 - 0.15 * j); palm.rotation.set(0, -0.5 + 0.9 * j, 0.25); }
   if (atk === 'kick') { leg.visible = true; leg.position.set(0.1, -0.55 + 0.3 * j, 0.25); leg.rotation.set(1.25 * j, 0, 0); }
 }
+const sway = { x: 0, y: 0 };
 function poseWeapon() {
   if (W.tool) return poseTool();
   const t = swingT < 0 || atk === 'held' ? 0 : swingT, ease = k => 1 - Math.pow(1 - k, 3);
@@ -2626,6 +2659,7 @@ function poseWeapon() {
   const b = Math.sin(player.bob) * 0.015, lower = held ? 0.35 : 0;
   if (swingHold > 0.12 && !hitDone) { const k = Math.min(1, (swingHold - 0.12) / 0.55); rx += 0.3 * k + rand(-1, 1) * 0.015 * k; rz -= 0.15 * k; }
   rx += recoil * 0.85; pz += recoil * 0.06;
+  const dy = Math.max(-0.2, Math.min(0.2, player.yaw - (sway.yaw ?? player.yaw))), dp = Math.max(-0.2, Math.min(0.2, player.pitch - (sway.pitch ?? player.pitch))), hv = W.heavy ? 1.5 : 1; sway.yaw = player.yaw; sway.pitch = player.pitch; sway.x = sway.x * 0.86 + dy * 0.5 * hv; sway.y = sway.y * 0.86 - dp * 0.4 * hv; rz += sway.x; rx += sway.y; px += sway.x * 0.12;
   pivot.scale.setScalar(camera.aspect < 1 ? 0.7 : 1); pivot.rotation.set(rx, 0, rz); pivot.position.set((camera.aspect < 1 ? 0.05 : Math.min(0.45, camera.aspect * 0.3)) + px, -0.6 + b + Math.abs(b) - lower, -0.7 + pz);
 }
 
@@ -2679,12 +2713,12 @@ function frame(now) {
   if (!paused) {
     updateHeld(dt);
     world.step(1 / 60, dt, 5);
-    I.flush(); I.sync(dt);
+    I.flush(); I.sync(dt); updateShades();
     for (const l of loose) { l.mesh.position.copy(l.body.interpolatedPosition); l.mesh.quaternion.copy(l.body.interpolatedQuaternion); }
     for (const u of room.updates) u(t, dt);
     fx = fx.filter(f => { f.life += rdt; const k = f.life / f.max; f.mesh.scale.setScalar(f.cam ? 1 + k * 0.4 : 0.2 + f.grow * Math.min(1, k * 1.6)); f.mesh.material.opacity = f.op * (1 - k);
       if (k >= 1) { f.mesh.removeFromParent(); f.mesh.material.dispose(); return false; } return true; });
-    puffs = puffs.filter(o => { o.life += dt; const k = o.life / o.max; o.m.position.addScaledVector(o.v, dt); o.v.multiplyScalar(Math.pow(0.2, dt)); o.m.scale.setScalar(o.size * (0.5 + 1.6 * k)); o.m.material.opacity = o.op * (1 - k);
+    puffs = puffs.filter(o => { o.life += dt; const k = o.life / o.max; o.m.position.addScaledVector(o.v, dt); o.v.multiplyScalar(Math.pow(0.2, dt)); o.m.scale.setScalar(o.size * (0.5 + 1.6 * k)); o.m.material.opacity = o.op * (1 - k) * Math.min(1, k * 12); o.m.material.rotation += o.spin * dt; if (o.hot) { const h = S.realistic ? 1.5 : 1, c = o.m.material.color; k < 0.1 ? c.setRGB(h * 3, h * 2.2, h * 1.1) : c.setRGB(h, h * 0.36, h * 0.05).lerp(SOOT, Math.min(1, (k - 0.1) * (1.6 + Math.abs(o.spin) * 3))); } // fire cools from white to orange to soot
       if (k >= 1) { scene.remove(o.m); o.m.material.dispose(); return false; } return true; });
     if (boomLight && boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity * Math.pow(0.002, rdt) - 1);
   }

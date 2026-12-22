@@ -1,8 +1,8 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=29';
-import { itemModel, fitInto } from './models.js?v=29';
+import { canvasTex, grounded } from './style.js?v=30';
+import { itemModel, fitInto } from './models.js?v=30';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -14,6 +14,10 @@ const lathe = (pts, seg = 18) => new THREE.LatheGeometry(pts.map(([x, y]) => new
 const cyl = (rt, rb, h, s = 18) => new THREE.CylinderGeometry(rt, rb, h, s);
 const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 function m(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; }
+// many parts into one mesh per material, so a detailed thing still draws fast
+function mergeMesh(root) { const by = new Map(), out = new THREE.Group(); root.updateMatrixWorld(true);
+  root.traverse(o => { if (!o.isMesh) return; const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); by.has(o.material) ? by.get(o.material).push(g) : by.set(o.material, [g]); });
+  for (const [mat, gs] of by) out.add(new THREE.Mesh(mergeGeometries(gs, false), mat)); return out; }
 function grp(...parts) { const g = new THREE.Group(); parts.forEach(p => g.add(p)); return g; }
 // a vessel with real wall thickness: the outer profile from the foot centre up to the rim, then back down the inside
 function vessel(outer, t, base = t, seg = 36) {
@@ -273,8 +277,21 @@ export const DEFS = {
   target: { kind: 'wood', hp: 1, pts: 50, mass: 0, bv: 4.5, size: 0.6, spots: [], colors: [0x8a5a3c], fixed: true,
     make: (M, c) => ({ mesh: grp(m(cyl(0.3, 0.3, 0.04, 32), M('wood', c), 0, 0, 0, Math.PI / 2), m(new THREE.CircleGeometry(0.28, 32), M('photo', 0xffffff, { map: targetTex() }), 0, 0, 0.021)), shape: boxS(0.3, 0.3, 0.04), halfH: 0.3 }) },
   carbody: { kind: 'metal', hp: Infinity, pts: 5, mass: 0, bv: 99, size: 2, spots: [], colors: [0xb3202a], fixed: true,
-    make: (M, c) => { const p = M('paint', c), dark = M('plastic', 0x15151a), g = grp(m(bx(1.8, 0.55, 4.2), p, 0, 0.62), m(bx(0.08, 0.5, 0.08), p, -0.82, 1.15, 0.55), m(bx(0.08, 0.5, 0.08), p, 0.82, 1.15, 0.55), m(bx(0.08, 0.5, 0.08), p, -0.82, 1.15, -1.0), m(bx(0.08, 0.5, 0.08), p, 0.82, 1.15, -1.0), m(bx(1.7, 0.06, 1.65), p, 0, 1.42, -0.22), m(bx(1.84, 0.2, 0.12), dark, 0, 0.42, 2.12), m(bx(1.84, 0.2, 0.12), dark, 0, 0.42, -2.12));
-      for (const [x, z] of [[-0.85, 1.35], [0.85, 1.35], [-0.85, -1.35], [0.85, -1.35]]) g.add(m(cyl(0.34, 0.34, 0.24, 20), dark, x, 0.34, z, 0, 0, Math.PI / 2));
+    make: (M, c) => { const p = M('paint', c), dark = M('plastic', 0x15151a), trim = M('metal', 0xb8bcc4), seat = M('fabric', 0x3a3632), q = grp();
+      // the body is its own side view, pulled across the width: bonnet, belt line, boot and the wheel arches
+      const sh = new THREE.Shape(); sh.moveTo(-2.06, 0.34); for (const wz of [-1.35, 1.35]) { sh.lineTo(wz - 0.41, 0.3); sh.absarc(wz, 0.34, 0.41, Math.PI, 0, true); sh.lineTo(wz + 0.41, 0.3); } sh.lineTo(2.06, 0.34); sh.quadraticCurveTo(2.12, 0.55, 2.06, 0.72); sh.quadraticCurveTo(1.98, 0.8, 1.7, 0.82); sh.lineTo(0.85, 0.89); sh.lineTo(-1.2, 0.9); sh.quadraticCurveTo(-1.9, 0.89, -2.02, 0.84); sh.quadraticCurveTo(-2.12, 0.6, -2.06, 0.34);
+      const side = new THREE.ExtrudeGeometry(sh, { depth: 1.7, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.035, bevelSegments: 3, curveSegments: 14 }); side.translate(0, 0, -0.85); side.rotateY(-Math.PI / 2); q.add(m(side, p));
+      q.add(m(bx(1.5, 0.4, 3.9), dark, 0, 0.5), m(slab(1.62, 0.07, 1.5, 0.12, 0.02, true), p, 0, 1.43, -0.24)); // floor and arches inside, roof
+      for (const x of [-0.8, 0.8]) q.add(m(bx(0.07, 0.62, 0.08), p, x, 1.15, 0.6, -0.5), m(bx(0.07, 0.58, 0.1), p, x, 1.15, -1.05, 0.5), m(bx(0.06, 0.5, 0.09), dark, x, 1.15, -0.2));
+      for (const x of [-0.4, 0.4]) q.add(m(slab(0.5, 0.14, 0.5, 0.06, 0.02, true), seat, x, 0.94, 0.02), m(slab(0.48, 0.46, 0.13, 0.08, 0.02), seat, x, 1.12, -0.24, -0.15), m(slab(0.22, 0.13, 0.08, 0.04, 0.015), seat, x, 1.35, -0.3)); q.add(m(slab(1.3, 0.36, 0.14, 0.08, 0.02), seat, 0, 1.06, -0.8, -0.2));
+      q.add(m(bx(1.5, 0.12, 0.24), dark, 0, 0.94, 0.62), m(new THREE.TorusGeometry(0.15, 0.014, 8, 24), dark, 0.4, 1.06, 0.42, -0.4));
+      q.add(m(slab(1.86, 0.2, 0.14, 0.06, 0.02), dark, 0, 0.42, 2.12), m(slab(1.86, 0.2, 0.14, 0.06, 0.02), dark, 0, 0.42, -2.12), m(bx(0.86, 0.13, 0.03), dark, 0, 0.67, 2.115), m(bx(0.44, 0.1, 0.012), M('plastic', 0xf0ecd8), 0, 0.43, 2.2), m(bx(0.44, 0.1, 0.012), M('plastic', 0xf0ecd8), 0, 0.62, -2.115), m(cyl(0.03, 0.03, 0.16, 12), trim, 0.55, 0.3, -2.14, Math.PI / 2));
+      for (let k = 0; k < 3; k++) q.add(m(bx(0.84, 0.012, 0.02), trim, 0, 0.63 + k * 0.04, 2.13));
+      for (const x of [-1, 1]) { for (const z of [0.7, -0.24, -0.98]) q.add(m(bx(0.006, 0.44, 0.012), dark, x * 0.9, 0.64, z)); for (const z of [-0.12, -0.86]) q.add(m(bx(0.022, 0.024, 0.13), trim, x * 0.905, 0.8, z)); q.add(m(bx(0.02, 0.05, 1.8), dark, x * 0.9, 0.36, 0)); }
+      const tyre = lathe([[0.2, -0.1], [0.31, -0.11], [0.335, -0.095], [0.34, -0.06], [0.34, 0.06], [0.335, 0.095], [0.31, 0.11], [0.2, 0.1]], 32);
+      for (const [x, z] of [[-0.82, 1.35], [0.82, 1.35], [-0.82, -1.35], [0.82, -1.35]]) { const o = Math.sign(x); q.add(m(tyre, dark, x, 0.34, z, 0, 0, Math.PI / 2), m(cyl(0.21, 0.21, 0.1, 28), M('metal', 0x3a3c40), x, 0.34, z, 0, 0, Math.PI / 2), m(new THREE.TorusGeometry(0.205, 0.016, 8, 32), trim, x + o * 0.095, 0.34, z, 0, Math.PI / 2), m(cyl(0.05, 0.05, 0.05, 16), trim, x + o * 0.085, 0.34, z, 0, 0, Math.PI / 2));
+        for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2, b = m(bx(0.03, 0.17, 0.045), trim, x + o * 0.08, 0.34 + Math.cos(a) * 0.12, z + Math.sin(a) * 0.12); b.rotation.x = a; q.add(b); } }
+      const g = mergeMesh(q);
       return { mesh: g, shapes: [[boxS(0.9, 0.42, 2.1), V(0, 0.62, 0)], [boxS(0.85, 0.05, 0.85), V(0, 1.42, -0.22)]], halfH: 0 }; } },
 };
 
@@ -311,7 +328,21 @@ function collectTris(root) {
   });
   return { parts: out, count };
 }
-function splitPoly(poly, pl, front, back) {
+// close the cut: join the cut edges into loops, sort outer edges from holes, and fill between them, so broken pieces are solid
+function capPolys(segs, pl, front, back) {
+  if (segs.length < 3 || segs.length > 700) return; const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 2e-5, left = segs.slice(), loops = [];
+  while (left.length) { const [a, b] = left.pop(), loop = [a]; let end = b, open = false;
+    while (!near(end, a)) { loop.push(end); const k = left.findIndex(q => near(q[0], end) || near(q[1], end)); if (k < 0) { open = true; break; } const q = left.splice(k, 1)[0]; end = near(q[0], end) ? q[1] : q[0]; }
+    if (!open && loop.length > 2) loops.push(loop); }
+  if (!loops.length) return; const n = new THREE.Vector3(pl[0], pl[1], pl[2]), u = new THREE.Vector3(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize(), w = n.clone().cross(u);
+  const flat = loops.map(l => { const p = l.map(q => new THREE.Vector2(q[0] * u.x + q[1] * u.y + q[2] * u.z, q[0] * w.x + q[1] * w.y + q[2] * w.z)); return { l, p, area: Math.abs(THREE.ShapeUtils.area(p)), holes: [] }; }).filter(f => f.area > 1e-8).sort((a, b) => b.area - a.area);
+  const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i].y > pt.y) !== (poly[j].y > pt.y) && pt.x < (poly[j].x - poly[i].x) * (pt.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x) c = !c; return c; };
+  const outer = []; flat.forEach((f, i) => { const around = flat.slice(0, i).filter(o => inside(f.p[0], o.p)); if (around.length % 2) around[around.length - 1].holes.push(f); else outer.push(f); });
+  for (const f of outer) { const all = [f, ...f.holes], pts = all.flatMap(o => o.l), xy = all.flatMap(o => o.p); let tris; try { tris = THREE.ShapeUtils.triangulateShape(f.p, f.holes.map(o => o.p)); } catch (e) { continue; }
+    for (const t of tris) for (const [side, s] of [[front, -1], [back, 1]]) { const v = t.map(k => [pts[k][0], pts[k][1], pts[k][2], n.x * s, n.y * s, n.z * s, xy[k].x * 2, xy[k].y * 2]); // make each triangle face outward
+        const cr = (xy[t[1]].x - xy[t[0]].x) * (xy[t[2]].y - xy[t[0]].y) - (xy[t[1]].y - xy[t[0]].y) * (xy[t[2]].x - xy[t[0]].x); if (cr * s < 0) v.reverse(); v.cap = true; side.push(v); } }
+}
+function splitPoly(poly, pl, front, back, segs) {
   const d = poly.map(q => q[0] * pl[0] + q[1] * pl[1] + q[2] * pl[2] - pl[3]);
   let pos = false, neg = false; for (const x of d) { if (x > 1e-6) pos = true; else if (x < -1e-6) neg = true; }
   if (!neg) return front.push(poly); if (!pos) return back.push(poly);
@@ -321,7 +352,8 @@ function splitPoly(poly, pl, front, back) {
     if (da >= 0) f.push(a); if (da <= 0) b.push(a);
     if ((da > 0 && dc < 0) || (da < 0 && dc > 0)) { const t = da / (da - dc), mid = a.map((x, k) => x + (c[k] - x) * t); f.push(mid); b.push(mid); }
   }
-  if (f.length >= 3) front.push(f); if (b.length >= 3) back.push(b);
+  const on = f.filter(q => b.includes(q)); if (on.length === 2) segs?.push(on);
+  if (poly.cap) f.cap = b.cap = true; if (f.length >= 3) front.push(f); if (b.length >= 3) back.push(b);
 }
 // returns [{ group, centroid (root-local), half, verts }]
 let _miniWin = null, _face = null;
@@ -334,18 +366,22 @@ function lanternFace() { if (_face) return _face; const c = document.createEleme
   for (const x of [32, 96]) { g.beginPath(); g.moveTo(x - 16, 40); g.lineTo(x, 14); g.lineTo(x + 16, 40); g.fill(); }
   g.beginPath(); g.moveTo(14, 58); for (let i = 0; i <= 8; i++) g.lineTo(14 + i * 12.5, i % 2 ? 72 : 60); g.lineTo(114, 64); g.quadraticCurveTo(64, 96, 14, 58); g.fill();
   _face = new THREE.CanvasTexture(c); _face.colorSpace = THREE.SRGBColorSpace; return _face; }
-function fracture(root, impact, nPlanes, ds, cut) { // cut: one exact plane (a katana slice) instead of random ones
+function fracture(root, impact, nPlanes, ds, cut, inner) { // cut: one exact plane (a katana slice) instead of random ones
   const { parts, count } = collectTris(root); if (!count) return [];
   if (count > 60000) nPlanes = Math.min(nPlanes, 2);
   const box = new THREE.Box3(); for (const part of parts) for (const poly of part.polys) for (const q of poly) box.expandByPoint(new THREE.Vector3(q[0], q[1], q[2]));
   const ext = box.getSize(new THREE.Vector3()).length() / 2, at = impact ? impact.clone().clamp(box.min, box.max) : box.getCenter(new THREE.Vector3());
+  // panes crack outward from where they were hit, right through their thickness; everything else splits every which way
+  const dim = box.getSize(new THREE.Vector3()), thin = Math.min(dim.x, dim.y, dim.z), pane = !cut && thin < 0.05 && [dim.x, dim.y, dim.z].filter(q => q > 0.2).length === 2, ax = dim.x === thin ? 'x' : dim.y === thin ? 'y' : 'z', turn = rand(0, 3);
+  if (pane) nPlanes = nPlanes < 3 ? 3 : 5;
   let cells = [parts.map(q => q.polys)];
   for (let j = 0; j < nPlanes; j++) {
     const nrm = cut && j === 0 ? cut.clone().normalize() : new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), pt = cut && j === 0 ? at.clone() : at.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(ext * (j ? 0.3 : 0.06)));
+    if (pane) { const a = turn + j * Math.PI / (nPlanes - 1) + rand(-0.2, 0.2), c = Math.cos(a), q = Math.sin(a); ax === 'x' ? nrm.set(rand(-0.1, 0.1), c, q) : ax === 'y' ? nrm.set(c, rand(-0.1, 0.1), q) : nrm.set(c, q, rand(-0.1, 0.1)); nrm.normalize(); pt.copy(at); if (j === nPlanes - 1) pt.addScaledVector(nrm, ext * rand(0.25, 0.4)); }
     const pl = [nrm.x, nrm.y, nrm.z, nrm.dot(pt)], next = [];
     for (const cell of cells) {
       const f = cell.map(() => []), b = cell.map(() => []);
-      cell.forEach((polys, k) => { for (const poly of polys) splitPoly(poly, pl, f[k], b[k]); });
+      cell.forEach((polys, k) => { const segs = []; for (const poly of polys) splitPoly(poly, pl, f[k], b[k], segs); if (segs.length) capPolys(segs, pl, f[k], b[k]); });
       if (f.some(x => x.length)) next.push(f); if (b.some(x => x.length)) next.push(b);
     }
     cells = next;
@@ -357,29 +393,31 @@ function fracture(root, impact, nPlanes, ds, cut) { // cut: one exact plane (a k
     if (!nv) continue; c.multiplyScalar(1 / nv);
     const half = bb.getSize(new THREE.Vector3()).multiplyScalar(0.5); if (Math.max(half.x, half.y, half.z) < 0.012) continue;
     const group = new THREE.Group();
-    cell.forEach((polys, k) => {
-      if (!polys.length) return; const P = [], N = [], U = [];
+    cell.forEach((all, k) => { for (const cap of [false, true]) {
+      const polys = all.filter(q => !!q.cap === cap); if (!polys.length) continue; const P = [], N = [], U = [];
       for (const poly of polys) for (let i = 1; i + 1 < poly.length; i++) for (const q of [poly[0], poly[i], poly[i + 1]]) { P.push(q[0] - c.x, q[1] - c.y, q[2] - c.z); N.push(q[3], q[4], q[5]); U.push(q[6], q[7]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-      const mesh = new THREE.Mesh(g, ds(parts[k].mat)); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
-    });
-    out.push({ group, centroid: c, half, verts: nv });
+      const mesh = new THREE.Mesh(g, cap && inner || ds(parts[k].mat)); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
+    } });
+    out.push({ group, centroid: c, half, vol: half.x * half.y * half.z });
   }
-  return out.sort((a, b) => b.verts - a.verts);
+  return out.sort((a, b) => b.vol - a.vol);
 }
 
 export function createItems({ scene, world, S, onBreak, onClink }) {
   const dsCache = new Map(); // fragments are open shells, so their materials draw both sides
-  const ds = mat => { if (mat.side === THREE.DoubleSide) return mat; let c = dsCache.get(mat); if (!c) { c = mat.clone(); c.side = THREE.DoubleSide; dsCache.set(mat, c); } return c; };
+  const ds = mat => { if (mat.side === THREE.DoubleSide) return mat; let c = dsCache.get(mat); if (!c) { c = mat.clone(); c.side = THREE.DoubleSide; c.onBeforeCompile = mat.onBeforeCompile; dsCache.set(mat, c); } return c; };
   const api = { list: [], chunks: [], sparks: [], queue: [], photo: null, DEFS };
   const M = S.mat;
+  // what things look like where they broke: raw clay under the glaze, pale fresh wood, the green edge of glass
+  const INNER = { ceramic: c => M('clay', c === 0xc96f3b || c === 0xb85c2c ? 0xb8602e : 0xe6dccb), wood: () => M('wood', 0xe8c89a), glass: () => M('glass', 0x9fdcc4), stone: () => M('stone', 0xd8d2c8) };
 
   function add(key, x, y, z, ry = 0, o = {}) {
     const def = DEFS[key], color = o.color ?? pick(def.colors), r = def.make(M, color, { photo: api.photo, ...o });
     const src = S.realistic && !(key === 'frame' && api.photo) && itemModel(key); // realistic look: swap in a real model, sized to the simple shape
     if (src) { const g = new THREE.Group(); g.add(fitInto(src, new THREE.Box3().setFromObject(r.mesh), 'item')); r.mesh = g; }
     if (o.scale) { r.mesh.scale.setScalar(o.scale); const hs = new THREE.Box3().setFromObject(r.mesh).getSize(new THREE.Vector3()).multiplyScalar(0.5); r.shape = new CANNON.Box(V(hs.x * 0.8, hs.y, hs.z * 0.8)); r.shapes = null; r.halfH = hs.y; } // a giant version (boss)
-    r.mesh.traverse(n => { if (n.isMesh) { n.castShadow = !def.fixed || key === 'carbody'; n.receiveShadow = true; } });
+    r.mesh.traverse(n => { if (n.isMesh) { n.castShadow = !def.fixed || key === 'carbody'; n.receiveShadow = true; if (S.realistic) [].concat(n.material).forEach(grounded); } });
     if (def.kind !== 'glass' && key !== 'bowl') S.outline(r.mesh, 1.05); // outlines show through see-through and open vessels, so those go without
     scene.add(r.mesh);
     const body = new CANNON.Body({ mass: o.mass ?? def.mass, position: V(x, def.fixed ? y : y + r.halfH + 0.01, z) }); // fixed things: y is their centre
@@ -449,15 +487,16 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     body.sleepSpeedLimit = 0.3; body.sleepTimeLimit = 0.4; body.linearDamping = 0.05;
     world.addBody(body); api.chunks.push({ mesh, body, kind }); trim();
   };
-  const sparkGeo = new THREE.TetrahedronGeometry(0.014);
-  api.sparks_ = (p, n, color = 0xffffff) => {
-    const mat = M('emissive', color);
-    for (let i = 0; i < n; i++) { const s = new THREE.Mesh(sparkGeo, mat); s.position.set(p.x, p.y, p.z); scene.add(s);
-      api.sparks.push({ mesh: s, v: new THREE.Vector3(rand(-4, 4), rand(1, 5), rand(-4, 4)), life: rand(0.4, 0.9) }); }
+  // 'spark' = a glowing streak that bounces, 'drop' = liquid, 'grit' = crumbs and slivers that catch the light but don't glow
+  const BIT = { spark: new THREE.BoxGeometry(0.005, 0.005, 1), drop: new THREE.SphereGeometry(0.011, 7, 5), grit: new THREE.TetrahedronGeometry(0.009) };
+  api.sparks_ = (p, n, color = 0xffffff, type = 'spark') => {
+    const mat = type === 'spark' ? M('emissive', color) : type === 'drop' ? M('paint', color) : M(color === 0xffffff ? 'mirror' : 'clay', color);
+    for (let i = 0; i < n; i++) { const s = new THREE.Mesh(BIT[type], mat), k = type === 'spark' ? 1.5 : 1; s.position.set(p.x, p.y, p.z); if (type === 'spark') s.scale.z = 0.03; else s.scale.setScalar(rand(0.5, 1.8)); scene.add(s);
+      api.sparks.push({ mesh: s, type, hops: 0, v: new THREE.Vector3(rand(-3, 3) * k, rand(0.5, 4) * k, rand(-3, 3) * k), life: type === 'spark' ? rand(0.25, 0.8) : rand(0.6, 1.2) }); }
   };
 
   // shatter: the object comes apart into pieces of itself (smaller near the hit), plus a little grit. Reports via onBreak.
-  const MAXFR = { low: 6, medium: 10, high: 14 };
+  const MAXFR = { low: 8, medium: 14, high: 18 };
   api.remove = it => remove(it);
   api.shatter = (it, dir, force, fromHit, hitPoint, chunky, cut) => { // cut: a world-space plane normal for a clean two-piece slice // chunky: a sledgehammer knocks it into fewer, bigger pieces
     if (it.dead) return; if (api.silly) chunky = true; // silly physics: big cartoon chunks
@@ -467,7 +506,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     try {
       root.updateMatrixWorld(true);
       const hitW = hitPoint ? hitPoint.clone() : new THREE.Vector3(p.x - dir.x * d.size * 0.3, p.y, p.z - dir.z * d.size * 0.3);
-      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert())).slice(0, MAXFR[S.quality] || 10);
+      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert()), INNER[d.kind]?.(it.color)).slice(0, MAXFR[S.quality] || 10);
       const total = frags.reduce((a, f) => a + f.half.x * f.half.y * f.half.z, 0) || 1, q = root.getWorldQuaternion(new THREE.Quaternion()), sc = root.getWorldScale(new THREE.Vector3());
       for (const f of frags) {
         const w = root.localToWorld(f.centroid.clone()), out = w.clone().sub(hitW), dist = out.length() || 0.01; out.multiplyScalar(1 / dist);
@@ -491,9 +530,11 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
       api.shard(d.kind, Math.min(0.35, d.size) * (made ? rand(0.05, 0.13) : rand(0.1, 0.26)), col, p, vel, dir, force, Math.min(d.size, 1), map);
     }
     trim();
-    if (d.kind === 'glass') api.sparks_(p, 18);
+    if (d.kind === 'glass') api.sparks_(p, 26, 0xffffff, 'grit');
     if (d.kind === 'electronics') api.sparks_(p, 14, 0xffc531);
-    if (d.kind === 'stone') api.sparks_(p, 20, 0xb8b0a8);
+    if (d.kind === 'stone') api.sparks_(p, 24, 0xb8b0a8, 'grit');
+    if (d.kind === 'ceramic') api.sparks_(p, 14, 0xe6dccb, 'grit');
+    if (d.kind === 'wood') api.sparks_(p, 14, 0xd8b484, 'grit');
     onBreak(it, fromHit);
   };
 
@@ -506,11 +547,13 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
   api.sync = dt => {
     for (const it of api.list) {
       if (!it.fixed) { it.mesh.position.copy(it.body.interpolatedPosition); it.mesh.quaternion.copy(it.body.interpolatedQuaternion); }
-      if (it.pop > 0) { it.pop = Math.max(0, it.pop - dt * 6); it.mesh.scale.setScalar(1 + it.pop * (it.fixed ? 0.04 : 0.15)); }
+      if (it.pop > 0) { it.pop = Math.max(0, it.pop - dt * 6); if (!S.realistic) it.mesh.scale.setScalar(1 + it.pop * (it.fixed ? 0.04 : 0.15)); else if (it.fixed) { it.mesh.quaternion.copy(it.body.quaternion); it.mesh.rotateX(Math.sin(it.pop * 22) * it.pop * 0.012); } } // cartoon squash, or a shudder
     }
     for (const c of api.chunks) { c.mesh.position.copy(c.body.interpolatedPosition); c.mesh.quaternion.copy(c.body.interpolatedQuaternion); }
-    api.sparks = api.sparks.filter(s => { s.life -= dt; s.v.y -= 9.8 * dt; s.mesh.position.addScaledVector(s.v, dt); s.mesh.rotation.x += dt * 10;
-      if (s.life <= 0 || s.mesh.position.y < 0) { scene.remove(s.mesh); return false; } return true; });
+    api.sparks = api.sparks.filter(s => { s.life -= dt; s.v.y -= 9.8 * dt; const o = s.mesh; o.position.addScaledVector(s.v, dt);
+      if (o.position.y < 0.006 && s.v.y < 0) { if (s.hops++ > 1 || s.type === 'drop') s.life = 0; else { o.position.y = 0.006; s.v.y *= -0.4; s.v.x *= 0.65; s.v.z *= 0.65; } }
+      if (s.type === 'spark') { const sp = s.v.length(); o.lookAt(o.position.x + s.v.x, o.position.y + s.v.y, o.position.z + s.v.z); o.scale.set(1, 1, Math.max(0.012, sp * 0.022) * Math.min(1, s.life * 4)); } else o.rotation.x += dt * 10;
+      if (s.life <= 0) { scene.remove(o); return false; } return true; });
   };
   return api;
 }

@@ -6,7 +6,7 @@ A rage room in your browser. Two minutes, one room, everything breaks.
 
 ## What's in it
 
-- **Two looks.** *Stylized* (bright cartoon, runs on almost anything) or *Realistic* (real textures and models, see-through glass, soft shadows, dust and glow; needs more PC power, quality drops automatically if it lags).
+- **Two looks.** *Stylized* (bright cartoon, runs on almost anything) or *Realistic* (real textures and models, see-through glass, soft shadows, dust and glow, light that bounces round the room, solid pieces with raw broken edges, rolling fireballs and swinging lamps; needs more PC power, quality drops automatically if it lags).
 - **Twenty rooms, plus an open city.** Classic rage room, abandoned building, haunted house, corporate office, kitchen, apartment, car yard (smash whole cars), a clay studio and a Downtown city street, plus two calm rooms: a sunny greenhouse and a beach shack at sunset.
 - **Clay figure.** A life-size clay statue of a human body that you punch, slap and kick with bare hands. Every hit leaves a dent, slaps turn its head, it sways and groans, arms, legs and head break off at the joints, and every third figure is a tougher gold boss.
 - **Four modes.** Classic (2 minutes), Zen (no timer, calm music), Time attack (clear the room as fast as you can) and Target practice (throw things at targets on the walls).
