@@ -1,8 +1,8 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=31';
-import { itemModel, fitInto } from './models.js?v=31';
+import { canvasTex, grounded } from './style.js?v=32';
+import { itemModel, fitInto } from './models.js?v=32';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -269,6 +269,20 @@ export const DEFS = {
   leg: { kind: 'wood', hp: 3, pts: 10, mass: 2, bv: 99, size: 0.45, spots: [], colors: [0x8a6a4a] },
   plank: { kind: 'wood', hp: 3, pts: 15, mass: 3, bv: 99, size: 0.9, spots: [], colors: [0x8a6a4a] },
   beam: { kind: 'wood', hp: 4, pts: 20, mass: 4, bv: 99, size: 1.2, spots: [], colors: [0x8a6a4a] },
+  // soft things: they squash, tear and spill what's inside
+  pillow: { kind: 'fabric', hp: 2, pts: 20, mass: 0.6, bv: 99, size: 0.46, spots: ['floor', 'table'], colors: [0xa89c88, 0x9a4430, 0x3a6a78, 0xa87c34],
+    make: (M, c) => { const g = bx(1, 1, 1).clone(), q = new THREE.BoxGeometry(1, 1, 1, 18, 4, 14), p = q.attributes.position; g.dispose(); // plump in the middle, pinched at the corners
+      for (let i = 0; i < p.count; i++) { const u = p.getX(i) * 2, v = p.getZ(i) * 2, k = Math.sqrt(Math.max(0, (1 - u ** 4) * (1 - v ** 4))); p.setXYZ(i, u * 0.23 * (1 - 0.1 * (1 - v * v)), p.getY(i) * 2 * (0.006 + 0.075 * k) + Math.sin(u * 9 + v * 4) * 0.002 * k, v * 0.17 * (1 - 0.1 * (1 - u * u))); }
+      q.computeVertexNormals(); return { mesh: grp(m(q, M('fabric', c))), shape: boxS(0.2, 0.065, 0.145), halfH: 0.065 }; } },
+  teddy: { kind: 'fabric', hp: 2, pts: 30, mass: 0.5, bv: 99, size: 0.36, spots: ANY, colors: [0x9a6a3a, 0xc89a62, 0x7a5a48],
+    make: (M, c) => { const f = M('fabric', c), l = M('fabric', 0xe0c8a0), k = M('plastic', 0x101012), ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, mt = f) => m(new THREE.SphereGeometry(r, 18, 14).scale(sx, sy, sz), mt, x, y, z);
+      const g = grp(ball(0.09, 0, -0.06, 0, 1, 1.12, 0.9), ball(0.062, 0, -0.06, 0.036, 1, 1.15, 0.8, l), ball(0.078, 0, 0.095, 0.005), ball(0.034, 0, 0.078, 0.07, 1.1, 0.85, 0.8, l), ball(0.01, 0, 0.09, 0.098, 1.3, 1, 1, k));
+      for (const s of [-1, 1]) g.add(ball(0.028, s * 0.06, 0.16, 0, 1, 1, 0.6), ball(0.017, s * 0.06, 0.16, 0.012, 1, 1, 0.5, l), ball(0.0085, s * 0.028, 0.115, 0.074, 1, 1, 1, k), ball(0.035, s * 0.1, -0.02, 0.025, 1, 1.7, 1), ball(0.042, s * 0.062, -0.135, 0.075, 1, 1, 1.5), ball(0.028, s * 0.062, -0.135, 0.128, 1, 1, 0.4, l));
+      return { mesh: mergeMesh(g), shape: boxS(0.1, 0.175, 0.085), halfH: 0.175 }; } },
+  cardbox: { kind: 'paper', hp: 2, pts: 12, mass: 0.7, bv: 8, size: 0.42, spots: ['floor', 'table'], colors: [0xb58a5a, 0xa87c4c],
+    make: (M, c) => { const card = M('clay', c), tape = M('plastic', 0xcdb487), ink = M('clay', 0x4a3622); return { mesh: grp(m(bx(0.4, 0.3, 0.32), card), m(bx(0.052, 0.302, 0.322), tape), m(bx(0.402, 0.004, 0.003), ink, 0, 0.12, 0.16), m(bx(0.07, 0.07, 0.323), ink, 0.13, 0.05), m(bx(0.05, 0.05, 0.325), card, 0.13, 0.05)), shape: boxS(0.2, 0.15, 0.16), halfH: 0.15 }; } },
+  papers: { kind: 'paper', hp: 1, pts: 12, mass: 0.8, bv: 3.4, size: 0.24, spots: SMALL, colors: [0xc4c0b6],
+    make: (M, c) => { const g = new THREE.Group(); for (let i = 0; i < 6; i++) g.add(m(bx(0.21, 0.009, 0.29), M('clay', i % 3 ? c : 0xb4ae9e), rand(-0.006, 0.006), -0.0275 + i * 0.011, rand(-0.006, 0.006), 0, rand(-0.07, 0.07))); return { mesh: g, shape: boxS(0.105, 0.033, 0.145), halfH: 0.033 }; } },
   // explodes when it breaks: knocks everything around and sets off other cans
   gascan: { kind: 'explosive', hp: 1, pts: 25, mass: 3, bv: 7, size: 0.32, spots: ['floor', 'table'], colors: [0xc0392b, 0xd35400],
     make: (M, c) => ({ mesh: grp(m(bx(0.28, 0.34, 0.15), M('paint', c)), m(new THREE.PlaneGeometry(0.14, 0.14), M('photo', 0xffffff, { map: hazardTex() }), 0, -0.02, 0.076), m(bx(0.1, 0.04, 0.12), M('paint', c), 0.05, 0.19), m(cyl(0.018, 0.018, 0.08, 10), M('metal', 0x222222), -0.09, 0.2)),
@@ -304,7 +318,10 @@ const SHARD = {
   plastic: { geo: new THREE.CylinderGeometry(1, 1, 0.3, 4), he: s => [s * 0.6, s * 0.15, s * 0.6], n: 9 },
   photo: { geo: new THREE.BoxGeometry(1, 1, 0.05), he: s => [s * 0.5, s * 0.5, s * 0.05], n: 14 },
 };
+SHARD.fabric = { geo: new THREE.BoxGeometry(1, 0.08, 0.7), he: s => [s * 0.5, Math.max(0.01, s * 0.05), s * 0.35], n: 5 };
+SHARD.paper = { geo: new THREE.BoxGeometry(1, 0.05, 0.8), he: s => [s * 0.5, Math.max(0.01, s * 0.04), s * 0.4], n: 8 };
 SHARD.metal = SHARD.electronics;
+const SOFT = { fabric: 1, paper: 1 }, MAT = { fabric: 'fabric', paper: 'clay', photo: 'wood' };
 SHARD.explosive = SHARD.electronics;
 SHARD.clay = { geo: new THREE.SphereGeometry(1, 8, 6).scale(1, 0.6, 1), he: s => [s * 0.8, s * 0.5, s * 0.8], n: 6 };
 
@@ -403,6 +420,25 @@ function fracture(root, impact, nPlanes, ds, cut, inner) { // cut: one exact pla
   }
   return out.sort((a, b) => b.vol - a.vol);
 }
+// push the surface in where it was hit. Triangles near the blow are split small enough to bend; the rest of the mesh is left alone.
+export function dentMesh(o, at, dir, r, depth) {
+  const src = o.geometry, sph = (src.boundingSphere || (src.computeBoundingSphere(), src.boundingSphere)).clone().applyMatrix4(o.matrixWorld); if (sph.center.distanceTo(at) > sph.radius + r || Array.isArray(o.material) || !src.attributes.position) return null;
+  const g = src.index ? src.toNonIndexed() : src, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv; if (p.count > 120000) return null;
+  const P = [], N = [], U = [], inv = o.matrixWorld.clone().invert(), a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), edge = r * 0.42; let moved = 0;
+  const W = (q, out) => out.set(q[0], q[1], q[2]).applyMatrix4(o.matrixWorld), mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+  const push = q => { const w = W(q, a3), d = w.distanceTo(at) * (1 + 0.22 * Math.sin(w.x * 71 + w.y * 53) * Math.sin(w.z * 67 + w.y * 31)); if (d < r) { const k = 1 - (d / r) ** 2; w.addScaledVector(dir, depth * k * k * (0.85 + 0.3 * Math.sin(w.x * 90 + w.z * 110 + w.y * 80))).applyMatrix4(inv); moved++; P.push(w.x, w.y, w.z); return true; } P.push(q[0], q[1], q[2]); return false; };
+  const tri = (a, b, c, deep) => {
+    const A = W(a, new THREE.Vector3()), B = W(b, new THREE.Vector3()), C = W(c, new THREE.Vector3()), l = [A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)], mx = Math.max(...l), near = b3.copy(A).add(B).add(C).multiplyScalar(1 / 3).distanceTo(at) < r + mx;
+    if (near && deep < 12 && mx > edge) { const i = l.indexOf(mx), [x, y, z] = i === 0 ? [a, b, c] : i === 1 ? [b, c, a] : [c, a, b], h = mid(x, y); tri(x, h, z, deep + 1); tri(h, y, z, deep + 1); return; }
+    const s = P.length, bent = [push(a), push(b), push(c)].some(Boolean); if (bent) { A.fromArray(P, s); B.fromArray(P, s + 3).sub(A); C.fromArray(P, s + 6).sub(A); B.cross(C).normalize(); }
+    for (const q of [a, b, c]) { if (bent) { A.set(q[3], q[4], q[5]).multiplyScalar(0.35).add(B).normalize(); N.push(A.x, A.y, A.z); } else N.push(q[3], q[4], q[5]); U.push(q[6], q[7]); } };
+  const get = i => [p.getX(i), p.getY(i), p.getZ(i), n ? n.getX(i) : 0, n ? n.getY(i) : 1, n ? n.getZ(i) : 0, u ? u.getX(i) : 0, u ? u.getY(i) : 0];
+  for (let i = 0; i + 2 < p.count; i += 3) tri(get(i), get(i + 1), get(i + 2), 0);
+  if (!moved) return null;
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); out.computeBoundingSphere();
+  o.geometry = out; for (const c of o.children) if (c.isMesh && c.geometry === src) c.geometry = out; // the ink outline and the gold shell follow
+  if (o.userData.bent) src.dispose(); o.userData.bent = true; return out;
+}
 
 export function createItems({ scene, world, S, onBreak, onClink }) {
   const dsCache = new Map(); // fragments are open shells, so their materials draw both sides
@@ -410,7 +446,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
   const api = { list: [], chunks: [], sparks: [], queue: [], photo: null, DEFS };
   const M = S.mat;
   // what things look like where they broke: raw clay under the glaze, pale fresh wood, the green edge of glass
-  const INNER = { ceramic: c => M('clay', c === 0xc96f3b || c === 0xb85c2c ? 0xb8602e : 0xe6dccb), wood: () => M('wood', 0xe8c89a), glass: () => M('glass', 0x9fdcc4), stone: () => M('stone', 0xd8d2c8) };
+  const INNER = { ceramic: c => M('clay', c === 0xc96f3b || c === 0xb85c2c ? 0xb8602e : 0xe6dccb), wood: () => M('wood', 0xe8c89a), fabric: () => M('fabric', 0xb0aa9e), paper: c => M('clay', c === 0xc4c0b6 ? c : 0xb08c60), glass: () => M('glass', 0x9fdcc4), stone: () => M('stone', 0xd8d2c8) };
 
   function add(key, x, y, z, ry = 0, o = {}) {
     const def = DEFS[key], color = o.color ?? pick(def.colors), r = def.make(M, color, { photo: api.photo, ...o });
@@ -430,9 +466,11 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     body.addEventListener('collide', e => {
       if (it.dead || it.queued || it.held) return;
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (SOFT[def.kind] && v > 0.8) { const n = e.contact.ni; api.squash(it, new THREE.Vector3(n.x, n.y, n.z), Math.min(1, v / 7)); }
       const limit = it.thrown ? def.bv * 0.55 : def.bv;
       if (v > limit && performance.now() - it.born > 900) { it.queued = true; api.queue.push([it, v]); }
-      else if (v > 1.4) onClink(def.kind, Math.min(1, v / 5), body.position);
+      else if (v > 1.4) { onClink(def.kind, Math.min(1, v / 5), body.position, def.size);
+        if (v > limit * 0.6 && !it.fixed && !it.worn && CHIPS[def.kind] && performance.now() - it.born > 900) { const r = e.contact.bi === body ? e.contact.ri : e.contact.rj; it.worn = it.queued = true; api.queue.push([it, v, new THREE.Vector3(body.position.x + r.x, body.position.y + r.y, body.position.z + r.z)]); } } // a hard knock that doesn't quite break it takes a chip out
     });
     api.list.push(it); return it;
   }
@@ -470,14 +508,81 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     return true;
   };
 
-  function remove(it) { it.dead = true; world.removeBody(it.body); scene.remove(it.mesh); }
+  const CHIPS = { ceramic: 0.2, wood: 0.24, stone: 0.24 };
+  // knock the nearest corner off: the piece falls, the rest carries on as the same object
+  api.chip = (it, at, k = CHIPS[it.def.kind] || 0.18) => {
+    if (it.dead || it.golden || it.held || it.boss || (it.chips || 0) > 1 || !it.mesh.parent) return false;
+    const root = it.mesh; root.updateMatrixWorld(true); const box = new THREE.Box3(), inv = root.matrixWorld.clone().invert(), t = new THREE.Vector3();
+    root.traverse(o => { if (o.isMesh && !o.userData.ol && !o.userData.hl) { o.geometry.boundingBox || o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv)); } });
+    const c = box.getCenter(new THREE.Vector3()), h = box.getSize(new THREE.Vector3()).multiplyScalar(0.5), l = root.worldToLocal(at.clone()).sub(c), sg = v => v < 0 ? -1 : 1;
+    const n = new THREE.Vector3(sg(l.x) / h.x, sg(l.y) / h.y, sg(l.z) / h.z).normalize(); n.x *= rand(0.7, 1.3); n.y *= rand(0.7, 1.3); n.z *= rand(0.7, 1.3); n.normalize();
+    let ext = -Infinity; root.traverse(o => { if (!o.isMesh || o.userData.ol || o.userData.hl) return; const p = o.geometry.attributes.position, mm = inv.clone().multiply(o.matrixWorld); for (let i = 0; i < p.count; i += p.count > 6000 ? 3 : 1) ext = Math.max(ext, t.fromBufferAttribute(p, i).applyMatrix4(mm).dot(n)); }); // how far the real surface reaches that way
+    const out = new THREE.Vector3(sg(l.x) * h.x, sg(l.y) * h.y, sg(l.z) * h.z), W = ext - c.dot(n), pt = new THREE.Vector3(); let fr = null, d = k * W, big = Math.max(h.x, h.y, h.z);
+    for (let i = 0; i < 3; i++) { // cut deeper if it only shaved a sliver, shallower if it took too much
+      pt.copy(c).addScaledVector(out, (W - d) / out.dot(n)); let f; try { f = fracture(root, pt.clone(), 1, ds, n, INNER[it.def.kind]?.(it.color)); } catch (e) { return false; }
+      const s = f[1] && Math.max(f[1].half.x, f[1].half.y, f[1].half.z) / big; if (f.length === 2 && s < 0.6) { fr = f; break; } d *= f.length < 2 ? 1.7 : 0.6; f.forEach(x => x.group.traverse(m => m.geometry?.dispose()));
+    } if (!fr) return false;
+    const g = new THREE.Group(), q = root.getWorldQuaternion(new THREE.Quaternion()), sc = root.getWorldScale(new THREE.Vector3()), tone = root.userData; g.position.copy(root.position); g.quaternion.copy(root.quaternion); g.scale.copy(root.scale); g.userData = tone;
+    fr[0].group.position.copy(fr[0].centroid); g.add(fr[0].group); if (it.def.kind !== 'glass') S.outline(fr[0].group, 1.05);
+    for (const o of [...root.children]) if (o.userData.ol && o.isMesh && o.geometry.type === 'PlaneGeometry' && t.copy(o.position).sub(pt).dot(n) < 0) g.add(o); // cracks on the part that's left stay
+    scene.remove(root); scene.add(g); it.mesh = g; it.chips = (it.chips || 0) + 1;
+    for (const f of fr.slice(1)) { const w = g.localToWorld(f.centroid.clone()); f.group.position.copy(w); f.group.quaternion.copy(q); f.group.scale.copy(sc); S.outline(f.group, 1.04); scene.add(f.group);
+      const b = new CANNON.Body({ mass: Math.max(0.03, it.def.mass * 0.05), shape: boxS(Math.max(0.01, f.half.x * sc.x), Math.max(0.01, f.half.y * sc.y), Math.max(0.01, f.half.z * sc.z)), position: V(w.x, w.y, w.z) }), o = n.clone().applyQuaternion(q); b.quaternion.set(q.x, q.y, q.z, q.w);
+      b.velocity.set(o.x * 1.6 + rand(-0.4, 0.4), 1 + Math.max(0, o.y), o.z * 1.6 + rand(-0.4, 0.4)); b.angularVelocity.set(rand(-8, 8), rand(-8, 8), rand(-8, 8)); b.sleepSpeedLimit = 0.3; b.sleepTimeLimit = 0.4; world.addBody(b); api.chunks.push({ mesh: f.group, body: b, kind: it.def.kind, own: true, color: it.color }); }
+    trim(); return true;
+  };
+  api.dent = (it, at, dir, r, depth) => { if ((it.dents || 0) > 7) return; let n = 0; it.mesh.updateMatrixWorld(true); const ms = []; it.mesh.traverse(o => { if (o.isMesh && !o.userData.ol && !o.userData.hl && !o.userData.gold && !o.userData.cracked && !(o.material.isMeshBasicMaterial)) ms.push(o); }); for (const o of ms) if (dentMesh(o, at, dir, r, depth)) n++; if (n) it.dents = (it.dents || 0) + 1; return n; };
+  api.squash = (it, dir, k) => { const l = dir.clone().applyQuaternion(it.mesh.quaternion.clone().invert()), a = [Math.abs(l.x), Math.abs(l.y), Math.abs(l.z)]; it.sqA = a.indexOf(Math.max(...a)); it.sqV = Math.min(12, (it.sqV || 0) + k * 9 * (it.def.kind === 'paper' ? 0.35 : 1)); it.sq ||= 0; it.sq0 ||= it.mesh.scale.clone(); };
+
+  // ---------- the mess that stays: when a piece has to make room, it is left lying there as cheap scenery
+  const heaps = {}, HEAP = S.quality === 'low' ? 160 : 320, KEEP = S.quality === 'low' ? 25 : 80, kept = [], m4 = new THREE.Matrix4(), pq = new THREE.Quaternion(), pp = new THREE.Vector3(), ps = new THREE.Vector3(), NONE = new THREE.Matrix4().makeScale(0, 0, 0), tint = new THREE.Color();
+  function settle(c) {
+    const b = c.body, q = b.position, C = SHARD[c.kind], he = b.shapes[0]?.halfExtents; if (!C || !he || c.kind === 'clay' || q.y < 0 || q.y > 0.22 || b.velocity.length() > 0.5) return;
+    if (c.own && Math.max(he.x, he.y, he.z) > 0.04) { // a real fragment keeps its own shape, it just stops moving
+      c.mesh.position.set(q.x, q.y, q.z); c.mesh.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w); c.mesh.traverse(o => { if (o.isMesh) o.castShadow = false; }); kept.push({ c, x: q.x, z: q.z, he, mass: b.mass });
+      if (kept.length > KEEP) { const o = kept.shift().c.mesh; scene.remove(o); o.traverse(m => m.geometry && m.geometry.dispose()); } return true;
+    }
+    const H = heaps[c.kind] ||= (() => { const k = MAT[c.kind] || c.kind, im = new THREE.InstancedMesh(C.geo, M(k === 'explosive' ? 'metal' : k, c.kind === 'glass' ? 0x9fdcc4 : 0xffffff), HEAP); im.frustumCulled = false; im.receiveShadow = true; im.count = 0; im.setColorAt(0, tint.set(0xffffff)); scene.add(im); return { im, at: [], i: 0, n: 0 }; })();
+    const one = C.he(1), i = H.i; H.i = (i + 1) % HEAP; if (!H.at[i]) H.n++; ps.set(he.x / one[0], he.y / one[1], he.z / one[2]); m4.compose(pp.set(q.x, q.y, q.z), pq.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w), ps); H.im.setMatrixAt(i, m4);
+    H.im.setColorAt(i, tint.set(c.kind === 'glass' ? 0xffffff : c.color ?? 0xbbbbbb)); H.at[i] = { x: q.x, z: q.z, color: c.color }; H.im.count = Math.max(H.im.count, i + 1); H.im.instanceMatrix.needsUpdate = H.im.instanceColor.needsUpdate = true;
+  }
+  // bring settled pieces back to life where something disturbs them
+  api.wake = (x, z, r, max = 20) => { let n = 0;
+    for (let i = kept.length - 1; i >= 0 && n < max; i--) { const k = kept[i]; if (Math.hypot(k.x - x, k.z - z) > r) continue; kept.splice(i, 1); n++; const m = k.c.mesh, b = new CANNON.Body({ mass: k.mass, shape: boxS(k.he.x, k.he.y, k.he.z), position: V(m.position.x, m.position.y + 0.01, m.position.z) }); b.quaternion.set(m.quaternion.x, m.quaternion.y, m.quaternion.z, m.quaternion.w); b.sleepSpeedLimit = 0.3; b.sleepTimeLimit = 0.4; world.addBody(b); k.c.body = b; api.chunks.push(k.c); }
+    for (const kind in heaps) { const H = heaps[kind]; for (let i = 0; i < H.at.length && n < max; i++) { const a = H.at[i]; if (!a || Math.hypot(a.x - x, a.z - z) > r) continue; H.im.getMatrixAt(i, m4); m4.decompose(pp, pq, ps); H.im.setMatrixAt(i, NONE); H.im.instanceMatrix.needsUpdate = true; H.at[i] = null; H.n--; n++;
+    const C = SHARD[kind], one = C.he(1), mesh = new THREE.Mesh(C.geo, M(MAT[kind] || (kind === 'explosive' ? 'metal' : kind), a.color ?? 0xbbbbbb)); mesh.scale.copy(ps); mesh.castShadow = true; scene.add(mesh);
+    const b = new CANNON.Body({ mass: 0.05, shape: boxS(one[0] * ps.x, one[1] * ps.y, one[2] * ps.z), position: V(pp.x, pp.y + 0.01, pp.z) }); b.quaternion.set(pq.x, pq.y, pq.z, pq.w); b.sleepSpeedLimit = 0.3; b.sleepTimeLimit = 0.4; b.linearDamping = 0.05; world.addBody(b); api.chunks.push({ mesh, body: b, kind, color: a.color }); } } if (n) trim(); return n; };
+  api.near = (x, z, r) => { for (const k of kept) if (Math.hypot(k.x - x, k.z - z) < r) return k.c.kind; for (const k in heaps) for (const a of heaps[k].at) if (a && Math.hypot(a.x - x, a.z - z) < r) return k; return null; };
+  api.messy = () => { let n = api.chunks.length + kept.length + bits.filter(b => b.on && b.p.y < 0.5).length; for (const k in heaps) n += heaps[k].n; return n; };
+
+  // feathers, stuffing and loose sheets: too light to tumble, they rock down through the air and stir when you pass
+  const bits = [], BITS = { feather: 150, fluff: 90, sheet: 70 }, light = {}, e3 = new THREE.Euler(); api.floorAt = () => 0;
+  const LG = { feather: () => { const g = new THREE.PlaneGeometry(0.028, 0.085, 2, 6).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getZ(i) / 0.0425; p.setX(i, p.getX(i) * Math.sqrt(Math.max(0.02, 1 - t * t)) * (1 - 0.3 * t)); p.setY(i, 0.012 * t * t); } g.computeVertexNormals(); return g; },
+    fluff: () => { const g = new THREE.SphereGeometry(0.022, 10, 7), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + 0.35 * Math.sin(p.getX(i) * 400 + p.getY(i) * 310) * Math.cos(p.getZ(i) * 350); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); } g.computeVertexNormals(); return g; },
+    sheet: () => { const g = new THREE.PlaneGeometry(0.21, 0.29, 3, 4).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.022 * (p.getX(i) / 0.105) ** 2 + 0.012 * Math.sin(p.getZ(i) * 14)); g.computeVertexNormals(); return g; } };
+  api.flutter = (type, p, n, color = 0xffffff, force = 1.6, dir = { x: 0, y: 0.6, z: 0 }) => {
+    const L = light[type] ||= (() => { const mt = M(type === 'sheet' ? 'clay' : 'fabric', color === 0xffffff ? type === 'sheet' ? 0xccc8be : 0xd6d1c8 : color).clone(); mt.side = THREE.DoubleSide; if (S.realistic && mt.emissive) mt.emissive.set(0x1c1a17); const im = new THREE.InstancedMesh(LG[type](), mt, BITS[type]); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; scene.add(im); return { im, a: [], i: 0 }; })();
+    for (let k = 0; k < n; k++) { let b = L.a[L.i]; if (!b) { b = L.a[L.i] = { type, L, i: L.i, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler() }; bits.push(b); } L.i = (L.i + 1) % BITS[type];
+      b.p.set(p.x + rand(-0.12, 0.12), p.y + rand(-0.05, 0.12), p.z + rand(-0.12, 0.12)); b.v.set(dir.x * force + rand(-1, 1) * force, dir.y * force + rand(0, 1.3) * force, dir.z * force + rand(-1, 1) * force); b.r.set(rand(-1, 1), rand(0, 6.28), rand(-1, 1)); b.s = rand(0.7, 1.25); b.ph = rand(0, 6.28); b.on = true; b.rest = false; b.fl = api.floorAt(b.p); b.ft = rand(0.1, 0.4); }
+    L.im.count = L.a.length;
+  };
+  api.stir = (x, z, r, k = 1, y = 9) => { let n = 0; for (const b of bits) { if (!b.on || b.p.y > y) continue; const dx = b.p.x - x, dz = b.p.z - z, d = Math.hypot(dx, dz); if (d > r) continue; const f = k * (1 - d / r); b.rest = false; b.ft = 0.2; b.v.set(b.v.x + dx / (d || 1) * f * 1.6, b.v.y + f * rand(0.7, 1.6), b.v.z + dz / (d || 1) * f * 1.6); n++; } return n; };
+  api.sweepBits = (x, z, r) => { let n = 0; for (const b of bits) if (b.on && b.p.y < 0.5 && Math.hypot(b.p.x - x, b.p.z - z) < r) { b.on = false; b.L.im.setMatrixAt(b.i, NONE); b.L.im.instanceMatrix.needsUpdate = true; n++; } return n; };
+  function drift(dt) {
+    for (const b of bits) { if (!b.on || b.rest) continue; const fall = b.type === 'sheet' ? 1.1 : b.type === 'fluff' ? 0.8 : 0.5, drag = Math.exp(-(b.type === 'sheet' ? 2.6 : 3.4) * dt); b.ph += dt * (b.type === 'sheet' ? 3.6 : 4.6);
+      b.v.x = b.v.x * drag + Math.sin(b.ph) * dt * 1.5; b.v.z = b.v.z * drag + Math.cos(b.ph * 0.8) * dt * 1.1; b.v.y = -fall + (b.v.y + fall) * drag + Math.abs(Math.sin(b.ph)) * dt * 0.7; b.p.addScaledVector(b.v, dt); if ((b.ft -= dt) < 0) { b.ft = 0.35; b.fl = api.floorAt(b.p); }
+      const lie = b.type === 'fluff' ? 0.013 : 0.006 + b.i % 9 * 0.0007; if (b.p.y <= b.fl + lie) { b.p.y = b.fl + lie; b.v.set(0, 0, 0); b.rest = true; b.r.x *= 0.05; b.r.z *= 0.05; } else { b.r.x = Math.sin(b.ph) * 0.7; b.r.z = Math.cos(b.ph * 0.9) * 0.6; b.r.y += dt * 1.3; }
+      b.L.im.setMatrixAt(b.i, m4.compose(b.p, pq.setFromEuler(b.r), ps.setScalar(b.s))); b.L.im.instanceMatrix.needsUpdate = true; }
+  }
+
+  function remove(it) { it.mesh.traverse(o => o.userData.bent && o.geometry.dispose()); it.dead = true; world.removeBody(it.body); scene.remove(it.mesh); }
   api.remove = remove;
 
   const shardMax = () => S.Q.chunks;
-  function trim() { while (api.chunks.length > shardMax()) { const c = api.chunks.shift(); world.removeBody(c.body); scene.remove(c.mesh); if (c.own) c.mesh.traverse(o => o.geometry && o.geometry.dispose()); } }
+  function trim() { while (api.chunks.length > shardMax()) { let i = api.chunks.findIndex(c => c.body.sleepState === 2); const c = api.chunks.splice(Math.max(0, i), 1)[0]; world.removeBody(c.body); if (settle(c)) continue; scene.remove(c.mesh); if (c.own) c.mesh.traverse(o => o.geometry && o.geometry.dispose()); } }
   api.shard = (kind, s, color, p, base, dir, force, spread, map) => {
     const C = SHARD[kind] || SHARD.electronics;
-    const mat = kind === 'photo' && map ? M('photo', 0xffffff, { map }) : M(kind === 'photo' ? 'wood' : kind, color);
+    const mat = kind === 'photo' && map ? M('photo', 0xffffff, { map }) : M(MAT[kind] || kind, color);
     const mesh = new THREE.Mesh(C.geo, mat); mesh.scale.setScalar(s); mesh.castShadow = true; scene.add(mesh);
     const [x, y, z] = C.he(s);
     const body = new CANNON.Body({ mass: Math.max(0.02, s * s * s * 40), shape: boxS(x, y, z),
@@ -485,7 +590,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     body.velocity.set(base.x + dir.x * force * rand(0.4, 1.2) + rand(-2, 2), base.y + dir.y * force * rand(0.3, 1) + rand(0.5, 3.5), base.z + dir.z * force * rand(0.4, 1.2) + rand(-2, 2));
     body.angularVelocity.set(rand(-15, 15), rand(-15, 15), rand(-15, 15));
     body.sleepSpeedLimit = 0.3; body.sleepTimeLimit = 0.4; body.linearDamping = 0.05;
-    world.addBody(body); api.chunks.push({ mesh, body, kind }); trim();
+    world.addBody(body); api.chunks.push({ mesh, body, kind, color }); trim();
   };
   // 'spark' = a glowing streak that bounces, 'drop' = liquid, 'grit' = crumbs and slivers that catch the light but don't glow
   const BIT = { spark: new THREE.BoxGeometry(0.005, 0.005, 1), drop: new THREE.SphereGeometry(0.011, 7, 5), grit: new THREE.TetrahedronGeometry(0.009) };
@@ -506,7 +611,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     try {
       root.updateMatrixWorld(true);
       const hitW = hitPoint ? hitPoint.clone() : new THREE.Vector3(p.x - dir.x * d.size * 0.3, p.y, p.z - dir.z * d.size * 0.3);
-      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert()), INNER[d.kind]?.(it.color)).slice(0, MAXFR[S.quality] || 10);
+      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky || SOFT[d.kind] ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert()), INNER[d.kind]?.(it.color)).slice(0, MAXFR[S.quality] || 10);
       const total = frags.reduce((a, f) => a + f.half.x * f.half.y * f.half.z, 0) || 1, q = root.getWorldQuaternion(new THREE.Quaternion()), sc = root.getWorldScale(new THREE.Vector3());
       for (const f of frags) {
         const w = root.localToWorld(f.centroid.clone()), out = w.clone().sub(hitW), dist = out.length() || 0.01; out.multiplyScalar(1 / dist);
@@ -518,8 +623,8 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
         body.velocity.set(vel.x + dir.x * k + out.x * (1 + force * 0.3) + rand(-0.6, 0.6), vel.y + dir.y * k + out.y * (1 + force * 0.2) + rand(0.4, 2.2), vel.z + dir.z * k + out.z * (1 + force * 0.3) + rand(-0.6, 0.6));
         body.angularVelocity.set(rand(-9, 9), rand(-9, 9), rand(-9, 9));
         body.sleepSpeedLimit = 0.3; body.sleepTimeLimit = 0.4; body.linearDamping = 0.05; body.angularDamping = 0.1;
-        body.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 1.2) onClink(d.kind, Math.min(1, v / 6), body.position); });
-        world.addBody(body); api.chunks.push({ mesh: f.group, body, kind: d.kind, own: true }); made++;
+        body.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 1.2) onClink(d.kind, Math.min(1, v / 6), body.position, Math.max(hx, hy, hz) * 2); });
+        world.addBody(body); api.chunks.push({ mesh: f.group, body, kind: d.kind, own: true, color: it.color }); made++;
       }
     } catch (e) { console.warn('fracture failed, using plain shards', e); }
     remove(it);
@@ -530,6 +635,9 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
       api.shard(d.kind, Math.min(0.35, d.size) * (made ? rand(0.05, 0.13) : rand(0.1, 0.26)), col, p, vel, dir, force, Math.min(d.size, 1), map);
     }
     trim();
+    const up = { x: dir.x * 0.5, y: 0.7, z: dir.z * 0.5 };
+    if (d.kind === 'fabric') { api.flutter(it.key === 'pillow' ? 'feather' : 'fluff', p, it.key === 'pillow' ? 70 : 34, 0xffffff, 1.7, up); if (it.key === 'pillow') api.flutter('fluff', p, 8, 0xffffff, 1.2, up); }
+    if (it.key === 'papers') api.flutter('sheet', p, 22, 0xffffff, 1.9, up); if (it.key === 'cardbox') api.flutter('fluff', p, 10, 0xffffff, 1.3, up);
     if (d.kind === 'glass') api.sparks_(p, 26, 0xffffff, 'grit');
     if (d.kind === 'electronics') api.sparks_(p, 14, 0xffc531);
     if (d.kind === 'stone') api.sparks_(p, 24, 0xb8b0a8, 'grit');
@@ -539,15 +647,20 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
   };
 
   api.flush = () => {
-    while (api.queue.length) { const [it, v] = api.queue.shift(); const bv = it.body.velocity;
+    while (api.queue.length) { const [it, v, chip] = api.queue.shift(); if (chip) { it.queued = false; if (api.chip(it, chip)) api.onChip?.(it, chip); continue; } const bv = it.body.velocity;
       api.shatter(it, new THREE.Vector3(bv.x, Math.abs(bv.y), bv.z).normalize(), Math.min(v * 0.3, 4), false); }
     api.list = api.list.filter(it => { if (!it.dead && it.body.position.y < -3) remove(it); return !it.dead; });
   };
 
   api.sync = dt => {
+    if (bits.length) drift(Math.min(dt, 0.05));
+    const lost = b => !Number.isFinite(b.position.x + b.position.y + b.position.z + b.velocity.x + b.velocity.y + b.velocity.z); // a body the physics lost track of would throw on every sound and hit: take it out
+    for (const it of api.list) if (!it.dead && lost(it.body)) remove(it);
+    for (let i = api.chunks.length - 1; i >= 0; i--) if (lost(api.chunks[i].body)) { world.removeBody(api.chunks[i].body); scene.remove(api.chunks[i].mesh); api.chunks.splice(i, 1); }
     for (const it of api.list) {
+      if (it.sq0) { const h = Math.min(dt, 0.03); it.sqV += (-520 * it.sq - (it.def.kind === 'paper' ? 40 : 17) * it.sqV) * h; it.sq = Math.max(-0.2, Math.min(0.55, it.sq + it.sqV * h)); const a = 1 - it.sq, b = 1 + it.sq * 0.38; it.mesh.scale.set(it.sq0.x * (it.sqA === 0 ? a : b), it.sq0.y * (it.sqA === 1 ? a : b), it.sq0.z * (it.sqA === 2 ? a : b)); if (Math.abs(it.sq) + Math.abs(it.sqV) < 0.004) { it.mesh.scale.copy(it.sq0); it.sq0 = null; it.sq = it.sqV = 0; } } // give, then spring back
       if (!it.fixed) { it.mesh.position.copy(it.body.interpolatedPosition); it.mesh.quaternion.copy(it.body.interpolatedQuaternion); }
-      if (it.pop > 0) { it.pop = Math.max(0, it.pop - dt * 6); if (!S.realistic) it.mesh.scale.setScalar(1 + it.pop * (it.fixed ? 0.04 : 0.15)); else if (it.fixed) { it.mesh.quaternion.copy(it.body.quaternion); it.mesh.rotateX(Math.sin(it.pop * 22) * it.pop * 0.012); } } // cartoon squash, or a shudder
+      if (it.pop > 0) { it.pop = Math.max(0, it.pop - dt * 6); if (!S.realistic && !it.sq0 && !SOFT[it.def.kind]) it.mesh.scale.setScalar(1 + it.pop * (it.fixed ? 0.04 : 0.15)); else if (it.fixed) { it.mesh.quaternion.copy(it.body.quaternion); it.mesh.rotateX(Math.sin(it.pop * 22) * it.pop * 0.012); } } // cartoon squash, or a shudder
     }
     for (const c of api.chunks) { c.mesh.position.copy(c.body.interpolatedPosition); c.mesh.quaternion.copy(c.body.interpolatedQuaternion); }
     api.sparks = api.sparks.filter(s => { s.life -= dt; s.v.y -= 9.8 * dt; const o = s.mesh; o.position.addScaledVector(s.v, dt);

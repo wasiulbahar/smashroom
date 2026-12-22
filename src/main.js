@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=31';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=31';
-import { SCENES } from './scenes.js?v=31';
-import { createItems, DEFS } from './items.js?v=31';
-import * as A from './audio.js?v=31';
-import { preloadItemModels } from './models.js?v=31';
-import { createClayFigure, preloadClayBody } from './clay.js?v=31';
-import { makeArms, swingPose, turn } from './arms.js?v=31';
-import { createReplay } from './replay.js?v=31';
-import { clayBody } from './clay.js?v=31';
+import { blobTex } from './props.js?v=32';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=32';
+import { SCENES } from './scenes.js?v=32';
+import { dentMesh, createItems, DEFS } from './items.js?v=32';
+import * as A from './audio.js?v=32';
+import { preloadItemModels } from './models.js?v=32';
+import { createClayFigure, preloadClayBody } from './clay.js?v=32';
+import { makeArms, swingPose, turn } from './arms.js?v=32';
+import { createReplay } from './replay.js?v=32';
+import { clayBody } from './clay.js?v=32';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -50,7 +50,10 @@ const WEAPONS = {
 };
 const unlocked = k => { const u = WEAPONS[k].unlock; return !u || (u.pts && save.points >= u.pts) || (u.smashed && save.smashed >= u.smashed) || (u.ach && !!save.ach[u.ach]); };
 const unlockText = u => u.ach ? `achievement "${ACH.find(a => a.id === u.ach).name}"` : u.pts ? `${save.points.toLocaleString()} / ${u.pts.toLocaleString()} lifetime points` : `${save.smashed} / ${u.smashed} things smashed`;
-const NAMES = { beachball: 'beach ball', gem: 'jewel', till: 'till', scrapcube: 'scrap cube', domino: 'domino', leg: 'table leg', plank: 'board', beam: 'wooden beam', coffeetable: 'coffee table', platestack: 'stack of plates', crt: 'old TV', tv: 'TV', beermug: 'beer mug', wineglass: 'wine glass', fishbowl: 'fish bowl', watercooler: 'water cooler', cinder: 'cinder block', fork: 'cutlery', flowerpot: 'plant pot' };
+const NAMES = { beachball: 'beach ball', gem: 'jewel', till: 'till', scrapcube: 'scrap cube', domino: 'domino', leg: 'table leg', plank: 'board', beam: 'wooden beam', coffeetable: 'coffee table', platestack: 'stack of plates', crt: 'old TV', tv: 'TV', beermug: 'beer mug', wineglass: 'wine glass', fishbowl: 'fish bowl', watercooler: 'water cooler', cinder: 'cinder block', fork: 'cutlery', flowerpot: 'plant pot', pillow: 'cushion', teddy: 'teddy bear', cardbox: 'cardboard box', papers: 'stack of paper' };
+// what the business end of each weapon is made of: it changes the sound of every hit
+const TOOLMAT = { bat: 'wood', goldbat: 'steel', hammer: 'iron', crowbar: 'steel', pan: 'steel', golf: 'steel', axe: 'iron', katana: 'blade', wrench: 'steel' };
+const toolMat = () => atk === 'swing' ? TOOLMAT[opts.weapon] : atk === 'held' && held ? { wood: 'wood', metal: 'steel', stone: 'iron' }[held.def.kind] : null;
 const nameOf = k => NAMES[k] || k;
 const GMODES = {
   classic: { name: 'Classic', desc: 'Two minutes. Score as much as you can.' },
@@ -80,7 +83,8 @@ function build() {
   const def = SCENES[opts.scene];
   S = makeStyle(opts.mode, renderer, qualityFor()); S.envI = S.realistic && !def.open ? 1.5 : def.env; setRoomBox([-1e3, 0, -1e3], [1e3, 1e3, 1e3]);
   I = createItems({ scene, world, S, onBreak, onClink });
-  I.photo = photoTex;
+  I.photo = photoTex; A.setFloor(STEP[opts.scene]); I.onChip = chipFx;
+  I.floorAt = p => { const s = room.shell; if (s) { p.x = Math.max(-s.w / 2 + 0.05, Math.min(s.w / 2 - 0.05, p.x)); p.z = Math.max(s.oz - s.d / 2 + 0.05, Math.min(s.oz + s.d / 2 - 0.05, p.z)); } const h = surfaceHit(v4.copy(p).setY(p.y + 0.05).clone(), DOWN, 4); return h && h.normal.y > 0.7 ? h.point.y : 0; }; // where a feather would come to rest
   room = def.build({ scene, world, S, items: I }); room.dress?.(def.trim);
   if (room.shell) { const { w, d, h, oz } = room.shell; setRoomBox([-w / 2, 0, oz - d / 2], [w / 2, h, oz + d / 2]); }
   world.gravity.set(0, room.gravity ?? -9.82, 0); // the space station floats
@@ -101,7 +105,7 @@ function build() {
   spawnPhotos();
   boomLight = new THREE.PointLight(0xffa040, 0, 12, 2); scene.add(boomLight); fx = [];
   applyBlackout();
-  held = null; hlTarget = null; hlMeshes = []; charging = false; swingT = -1; marks = []; puffs = []; smokers = []; recoil = 0; swingHold = 0; loose = []; wallHits = []; pipes.forEach(P => P.sound?.stop()); pipes = []; resetHeat(); resetTools(); setupOpenWorld(); museumAlarm?.sound?.stop(); museumAlarm = null; breaches.forEach(b => b.sound?.stop()); breaches = [];
+  held = null; hlTarget = null; hlMeshes = []; charging = false; swingT = -1; marks = []; puffs = []; smokers = []; recoil = 0; swingHold = 0; loose = []; springs = []; wallHits = []; pipes.forEach(P => P.sound?.stop()); pipes = []; resetHeat(); resetTools(); setupOpenWorld(); museumAlarm?.sound?.stop(); museumAlarm = null; breaches.forEach(b => b.sound?.stop()); breaches = [];
 }
 // once the pictures are in: let the light bounce round the room, then set the exposure to suit
 const roomMid = () => { const [a, b, c, d] = room.bounds; return { x: (a + b) / 2, y: 1.5, z: (c + d) / 2 }; };
@@ -199,7 +203,8 @@ let held = null, charging = false, chargeT = 0, hlTarget = null, hlMeshes = [];
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const HL = new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.BackSide, transparent: true, opacity: 0.85, depthWrite: false });
 
-function onClink(kind, i, pos) { if (performance.now() - lastClink > 35) { lastClink = performance.now(); A.at(pos, () => A.SFX.land(kind, i)); } }
+function onClink(kind, i, pos, size) { if (performance.now() - lastClink > 35) { lastClink = performance.now(); A.at(pos, () => A.SFX.land(kind, i, size)); } }
+function chipFx(it, at) { A.at(at, () => A.SFX.strain(it.def.kind, 0.5)); puff(at, DUST[it.def.kind] || 0xbbbbbb, 2, 0.12, 0.1, 0.35); }
 
 // ---------- dust, smoke and liquid
 let puffs = [], smokers = [], puffTex = null, smokeT = 0;
@@ -214,7 +219,7 @@ function puff(p, color, n = 3, size = 0.25, rise = 0.3, op = 0.5, life = 1, vel 
   }
   while (puffs.length > 170) { const o = puffs.shift(); scene.remove(o.m); o.m.material.dispose(); }
 }
-const DUST = { glass: 0x9aa4aa, ceramic: 0xe8e2d6, electronics: 0x8a8a92, wood: 0xb89a70, stone: 0xb0aaa2, plastic: 0xd0d0d8, photo: 0xb89a70, explosive: 0x555555 };
+const DUST = { glass: 0x9aa4aa, ceramic: 0xe8e2d6, electronics: 0x8a8a92, wood: 0xb89a70, stone: 0xb0aaa2, plastic: 0xd0d0d8, photo: 0xb89a70, explosive: 0x555555, fabric: 0xe8e0d4, paper: 0xc8b090 };
 const LIQUID = { bottle: 0x9a6a2a, beermug: 0xd9a22a, wineglass: 0x7a1030, jug: 0x9fd0ff, teapot: 0x8a5a2a, fishbowl: 0x6fc3ff, watercooler: 0x6fc3ff, jar: 0xc9882a };
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -233,7 +238,7 @@ function damageDecal(it, h, type, size, color = 0xffffff) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: markTex(type), color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: THREE.DoubleSide }));
   m.userData.ol = true; // not part of the object: skipped by outlines, highlights and fragments
   const nl = h.normal.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
-  m.position.copy(root.worldToLocal(h.point.clone())).addScaledVector(nl, 0.006); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nl); m.rotateZ(rand(0, 6.28)); root.add(m);
+  m.position.copy(root.worldToLocal(h.point.clone())).addScaledVector(nl, 0.006); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nl); m.rotateZ(rand(0, 6.28)); root.add(m); return m;
 }
 function crackScreen(it) {
   it.mesh.traverse(m => {
@@ -257,7 +262,7 @@ function onBreak(it, fromHit) {
   const big = d.size > 0.45 || (fromHit && heavyNow);
   puff(p, DUST[d.kind] || 0xbbbbbb, big ? 6 : 3, 0.2 + sz * 0.5, 0.25, d.kind === 'glass' ? 0.25 : 0.5);
   if (d.kind === 'electronics') smokers.push({ p: new THREE.Vector3(p.x, p.y, p.z), until: performance.now() + 2200 });
-  if (LIQUID[it.key]) { I.sparks_(p, 34, LIQUID[it.key], 'drop'); const h = surfaceHit(new THREE.Vector3(p.x, p.y, p.z), DOWN, 3); if (h) addMark(h.point, h.normal, 'splat', rand(0.35, 0.6) * (it.key === 'watercooler' ? 2 : 1), LIQUID[it.key]); }
+  if (LIQUID[it.key]) { I.sparks_(p, 34, LIQUID[it.key], 'drop'); const h = surfaceHit(new THREE.Vector3(p.x, p.y, p.z), DOWN, 3); if (h) addMark(h.point, h.normal, 'splat', rand(0.35, 0.6) * (it.key === 'watercooler' ? 2 : 1), LIQUID[it.key]); wallDrips(p, LIQUID[it.key]); }
   shake = Math.max(shake, big ? 0.3 : 0.18);
   if ((fromHit && big) || it.thrown) slowUntil = performance.now() + (it.thrown ? 220 : 170);
   flash(big ? 0.2 : 0.1);
@@ -323,7 +328,8 @@ function explode(p, src) {
     if (burnable(it) && d < R * 1.1) ignite(it);
     if (it.def.hp !== Infinity && (d < R * 0.65 || lit)) { it.blasted = true; it.blast = blast; setTimeout(() => { if (!it.dead) I.shatter(it, dir, 6 * f + 2, false); }, 50 + d * 120); }
   }
-  for (const c of I.chunks) { const q = c.body.position, d = Math.hypot(q.x - P.x, q.y - P.y, q.z - P.z); if (d < R) { const f = 1 - d / R; c.body.wakeUp(); c.body.velocity.set((q.x - P.x) / d * 12 * f, 3 + 8 * f, (q.z - P.z) / d * 12 * f); } }
+  if (P.y < 2) I.wake(P.x, P.z, R * 0.7, 40); I.stir(P.x, P.z, R * 1.3, 4, 3);
+  for (const c of I.chunks) { const q = c.body.position, d = Math.hypot(q.x - P.x, q.y - P.y, q.z - P.z); if (d < R) { const f = 1 - d / R; c.body.wakeUp(); c.body.velocity.set((q.x - P.x) / (d || 1) * 12 * f, 3 + 8 * f, (q.z - P.z) / (d || 1) * 12 * f); } }
   if (figure && figure.alive) {
     const fp = figure.root.position, tc = new THREE.Vector3(fp.x, fp.y + 1, fp.z);
     if (tc.distanceTo(P) < R) { const dir = tc.clone().sub(P).normalize(), res = figure.hit(P, dir, R + 1, 'heavy', new THREE.Vector3(1, 0, 0)); if (res) clayHit(res, dir); }
@@ -412,6 +418,7 @@ function doHit() {
   dir.normalize();
   for (const { it } of CW.area ? hits.slice(0, 4) : hits.slice(0, 1)) hitItem(it, dir);
   if (atk === 'held') heldImpact(hits.length > 0 || lampHit);
+  const rx = origin.x + fwd.x * CW.reach * 0.7, rz = origin.z + fwd.z * CW.reach * 0.7; I.stir(rx, rz, 1.1, 1.1, origin.y + 0.3); if (origin.y + fwd.y * CW.reach < 0.5) I.wake(rx, rz, 0.8, 15);
   for (const c of I.chunks) { const p = c.body.position; v3.set(p.x - origin.x, p.y - origin.y, p.z - origin.z);
     if (v3.length() < CW.reach && v3.normalize().dot(fwd) > CW.cone - 0.15) { c.body.wakeUp(); c.body.velocity.set(dir.x * 6 + rand(-1, 1), 2 + rand(0, 2), dir.z * 6 + rand(-1, 1)); } }
   if (!hits.length && !lampHit && cars.length) { const ch = carRayHit(origin, fwd, CW.reach + 0.4); if (ch) { hitCar(ch.car, ch.point, fwd); return; } }
@@ -456,16 +463,18 @@ function hitItem(it, dir) {
   emit('hit');
   kick = Math.min(0.08, kick + (heavyNow ? 0.03 : 0.015)); vibrate(20); if (opts.goldSkin && goldOk()) I.sparks_(it.body.position, 6, 0xffd060);
   const h = itemHitPoint(it), at = h ? h.point : p, lv = 0.8 + chargeK * 0.5, hw = Math.min(1.2, Math.max(0.15, it.def.size * 1.4 + (CW.power || 1) * 0.12 + (heavyNow ? 0.3 : 0))); // how hard the hit should feel: big things and heavy blows land harder
+  const tm = toolMat(); if (tm) A.at(at, () => A.SFX.tool(tm, lv * (kind === 'fabric' || kind === 'paper' ? 0.3 : 1)));
   if (it.def.hp === Infinity) { // metal: it rings, dents and flies, but never breaks
     A.at(at, () => { A.SFX.metal(lv, Math.max(0.7, 1.3 - it.def.size)); if (opts.weapon === 'pan') A.SFX.metal(0.8); });
     if (it.group != null) { carAlarm(it.group); addHeat(2); }
     it.pop = 1; shake = Math.max(shake, 0.12); I.sparks_(at, 8, 0xffd27a); addScore(it.def.pts, p, 'small'); recoil = 1; freeze(14 + 40 * hw);
     if (it.key === 'pan' || it.key === 'saucepan') for (const o of I.list) if (o !== it && !o.dead && !o.fixed && !o.held && o.body.position.distanceTo(it.body.position) < 0.6) { o.body.wakeUp(); o.thrown = true; o.body.velocity.set(rand(-1, 1), 6, rand(-1, 1)); emit('flip'); } // hit a pan and whatever is on it flies
+    if (h && !W.hands) I.dent(it, h.point, h.normal.clone().multiplyScalar(-0.75).addScaledVector(dir, 0.25), Math.min(0.42, 0.07 + it.def.size * 0.16) * (heavyNow ? 1.3 : 1), Math.min(0.09, 0.012 + it.def.size * 0.035) * lv * (heavyNow ? 1.5 : 1)); // the metal really caves in
     if (!it.fixed) { if (h) damageDecal(it, h, 'dent', Math.min(0.2, it.def.size * 0.6)); knock(it, dir, at); }
     else { const sh = surfaceHit(camera.getWorldPosition(v1), camera.getWorldDirection(v2), CW.reach + 2.5, it.mesh.children); if (sh) addMark(sh.point, sh.normal, 'dent', heavyNow ? 0.45 : 0.3); }
     return;
   }
-  it.hp -= CW.power + (CW.bonus === kind ? 1 : 0) + (rage ? 1 : 0);
+  it.maxHp ??= it.hp; it.hp -= CW.power + (CW.bonus === kind ? 1 : 0) + (rage ? 1 : 0);
   if (CW.slice && atk === 'swing') { // the blade passes through: a clean cut along the swing plane
     const fwd = camera.getWorldDirection(new THREE.Vector3()), cut = new THREE.Vector3(0, 1, 0).applyAxisAngle(fwd, vr.on ? rand(-0.8, 0.8) : (swType === 'over' || swType === 'up' ? Math.PI / 2 : swType === 'left' ? -0.18 : 0.18) + rand(-0.12, 0.12)); // along the path the blade took
     recoil = 0.15; freeze(40); slashFx(); A.at(at, () => { A.SFX.metal(0.35, 2.2); A.SFX.whoosh(false); }); addStat('slices');
@@ -474,12 +483,17 @@ function hitItem(it, dir) {
   if (it.hp <= 0) { recoil = 0.35; freeze(18 + 70 * hw); shake = Math.max(shake, 0.06 + 0.32 * hw); kick = Math.min(0.12, kick + 0.05 * hw); vibrate(15 + 60 * hw); return I.shatter(it, dir, CW.knock * 0.7, true, h && h.point, opts.weapon === 'hammer' && atk === 'swing'); }
   // still in one piece: leave a crack where it was hit, break the screen, start it smoking
   it.pop = 1; recoil = 1; freeze(14 + 40 * hw);
-  if (h) damageDecal(it, h, 'crack', Math.min(0.3, Math.max(0.1, it.def.size * 0.45)));
+  const worn = 1 - it.hp / it.maxHp, soft = kind === 'fabric' || kind === 'paper';  // how far gone it is: each blow leaves more behind than the last
+  if (h) damageDecal(it, h, kind === 'fabric' ? 'tear' : kind === 'paper' ? 'dent' : 'crack', Math.min(0.55, Math.max(0.1, it.def.size * 0.45) * (0.75 + 0.7 * worn)), kind === 'fabric' && S.realistic ? 0xb4b0aa : 0xffffff);
+  if (soft) { I.squash(it, dir, lv); if (kind === 'fabric') I.flutter(it.key === 'pillow' ? 'feather' : 'fluff', at, 7, 0xffffff, 1.2); }
+  else if (h && ['electronics', 'plastic', 'explosive', 'metal'].includes(kind)) I.dent(it, h.point, h.normal.clone().multiplyScalar(-1), Math.min(0.3, 0.06 + it.def.size * 0.22), Math.min(0.07, 0.012 + it.def.size * 0.045) * (0.8 + 0.5 * worn) * lv);
+  else if (h && (kind === 'wood' || kind === 'stone' || kind === 'ceramic')) I.chip(it, h.point);
+  if (kind === 'paper' && h) I.dent(it, h.point, h.normal.clone().multiplyScalar(-1), it.def.size * 0.5, 0.06);
   if (kind === 'electronics') { crackScreen(it); it.smoking = true; I.sparks_(at, 10, 0xffc531); }
   puff(at, DUST[kind] || 0xbbbbbb, 2, 0.18, 0.2, 0.4);
   if (!it.fixed) knock(it, dir, at);
-  for (let i = 0; i < 5; i++) I.shard(kind, Math.min(0.3, it.def.size) * rand(0.06, 0.13), it.color, at, it.fixed ? new CANNON.Vec3() : it.body.velocity, dir, 2, 0.15, I.photo);
-  A.at(at, () => { if (W.hands && atk !== 'held') A.SFX[atk === 'slap' ? 'slap' : atk === 'kick' ? 'kick' : 'punch'](0.8); A.SFX.thud(kind, lv, Math.max(0.75, 1.25 - it.def.size * 0.5)); if (kind === 'electronics') A.SFX.plastic(0.5, 1.2); });
+  for (let i = 0; i < (soft ? 0 : 4 + Math.round(worn * 7)); i++) I.shard(kind, Math.min(0.3, it.def.size) * rand(0.06, 0.13), it.color, at, it.fixed ? new CANNON.Vec3() : it.body.velocity, dir, 2, 0.15, I.photo);
+  A.at(at, () => { if (W.hands && atk !== 'held') A.SFX[atk === 'slap' ? 'slap' : atk === 'kick' ? 'kick' : 'punch'](0.8); A.SFX.thud(kind, lv, Math.max(0.75, 1.25 - it.def.size * 0.5)); if (kind === 'electronics') A.SFX.plastic(0.5, 1.2); if (kind === 'fabric') A.SFX.fabric(0.35, 1.2); A.SFX.strain(kind, worn, lv); });
   shake = Math.max(shake, 0.05 + 0.18 * hw); flash(0.03 + 0.05 * hw);
   addScore(2, p, 'small');
 }
@@ -571,6 +585,13 @@ function markTex(type) {
   } else if (type === 'puddle') { // a spill: irregular blob with a soft edge
     const pts = []; for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; pts.push([64 + Math.cos(a) * rand(34, 58), 64 + Math.sin(a) * rand(34, 58)]); }
     g.filter = 'blur(3px)'; g.fillStyle = '#fff'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.fill(); g.filter = 'none';
+  } else if (type === 'tear') { // split cloth: a dark ragged slit with stuffing pushing out
+    const E = s => { g.beginPath(); for (let k = 0; k <= 12; k++) { const t = k / 12, y = 18 + t * 92; g.lineTo(64 + Math.sin(t * Math.PI) * 15 * s + rand(-3, 3), y); } for (let k = 12; k >= 0; k--) { const t = k / 12, y = 18 + t * 92; g.lineTo(64 - Math.sin(t * Math.PI) * 15 * s + rand(-3, 3), y); } g.fill(); };
+    g.fillStyle = 'rgba(25,18,14,.9)'; E(1.15); for (let k = 0; k < 70; k++) { const t = rand(0.1, 0.9), v = 130 + k * 1.6 | 0, r = rand(2.5, 7), x = 64 + rand(-9, 9) * Math.sin(t * Math.PI), y = 18 + t * 92, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(${v},${v - 5},${v - 14},.9)`); q.addColorStop(1, `rgba(${v},${v - 5},${v - 14},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  } else if (type === 'foot') { // the print of a boot: sole and heel with tread bars
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(64, 44, 19, 34, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(64, 104, 15, 17, 0, 0, 7); g.fill(); g.globalCompositeOperation = 'destination-out'; for (let y = 16; y < 120; y += 9) g.fillRect(38, y, 52, 3.2); for (let k = 0; k < 260; k++) g.fillRect(rand(40, 88), rand(8, 122), 2, 2); g.globalCompositeOperation = 'source-over';
+  } else if (type === 'drip') { // liquid that ran down a wall: fine at the top, a bead at the bottom
+    const q = g.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(255,255,255,.35)'); q.addColorStop(1, '#fff'); g.fillStyle = q; g.beginPath(); g.moveTo(52, 0); g.quadraticCurveTo(58, 70, 48, 112); g.arc(64, 112, 16, Math.PI, 0, true); g.quadraticCurveTo(70, 70, 76, 0); g.fill();
   } else if (type === 'dent') {
     const r = g.createRadialGradient(58, 58, 4, 64, 64, 58); r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(0.6, 'rgba(0,0,0,.25)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, 40, 3.6, 5.4); g.stroke();
@@ -584,7 +605,7 @@ let marks = [];
 function addMark(point, normal, type, size, color = 0xffffff) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new (S.realistic ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ map: markTex(type), color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); // lit, so a mark in a dark corner stays dark
   m.position.copy(point).addScaledVector(normal, 0.004); m.lookAt(v4.copy(point).add(normal)); m.rotateZ(rand(0, 6.28)); scene.add(m); marks.push(m);
-  if (marks.length > 160) { const o = marks.shift(); scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  m.userData.mark = type; if (marks.length > 220) { const o = marks.shift(); scene.remove(o); o.geometry.dispose(); o.material.dispose(); } return m;
 }
 const ray = new THREE.Raycaster();
 function surfaceHit(origin, dir, far, targets = room.statics) {
@@ -708,18 +729,32 @@ function updateTut() {
 let loose = [], wallHits = [];
 function hitFurniture(f, h, dir, dmg) {
   f.hp -= dmg * (CW.bonus === 'wood' && atk !== 'held' ? 2.5 : 1); emit('hit');
-  addMark(h.point, h.normal, 'crack', 0.25 + 0.08 * dmg); puff(h.point, 0xb89a70, 2, 0.25, 0.15, 0.45); I.sparks_(h.point, 5, 0xc8a878);
-  A.at(h.point, () => { A.SFX.wood(0.9, 0.85); if (f.hp < f.maxHp * 0.6) A.SFX.crack(0.5, rand(1.1, 1.3)); }); shake = Math.max(shake, 0.1); recoil = 1; freeze(30); kick = Math.min(0.08, kick + 0.02);
+  if (f.soft) return hitSoft(f, h, dir, dmg); const gone = 1 - Math.max(0, f.hp) / f.maxHp, tm = toolMat();
+  addMark(h.point, h.normal, 'crack', (0.2 + 0.08 * dmg) * (0.8 + gone)); for (let i = 0; i < 2 + gone * 5; i++) I.shard('wood', rand(0.02, 0.05), 0xc8a070, h.point, new CANNON.Vec3(), h.normal, 2, 0.1); puff(h.point, 0xb89a70, 2, 0.25, 0.15, 0.45); I.sparks_(h.point, 5, 0xc8a878);
+  A.at(h.point, () => { A.SFX.wood(0.9, 0.85); if (f.hp < f.maxHp * 0.6) A.SFX.crack(0.35 + 0.3 * gone, 1.4 - 0.4 * gone); if (tm) A.SFX.tool(tm); }); shake = Math.max(shake, 0.1); recoil = 1; freeze(30); kick = Math.min(0.08, kick + 0.02);
   for (const it of I.list) if (!it.dead && !it.held && it.body.position.distanceTo(new CANNON.Vec3(h.point.x, h.point.y, h.point.z)) < 1.6) { it.body.wakeUp(); it.body.velocity.y += rand(0.3, 1.2); } // things on it jump
   addScore(3, h.point, 'small');
   if (f.hp <= f.maxHp * 0.4 && !f.warned) { f.warned = true; toast(`The ${f.name} is about to give way`); }
   if (f.hp <= 0) collapse(f, dir);
 }
+// sofas and beds: the hit sinks in, the cover splits and stuffing comes out, a bit more each time
+let springs = [];
+function hitSoft(f, h, dir, dmg) {
+  const m = h.object, gone = 1 - Math.max(0, f.hp) / f.maxHp, tm = toolMat(); dentMesh(m, h.point, h.normal.clone().multiplyScalar(-1), 0.3, 0.05 + 0.03 * Math.min(2, dmg));
+  const mk = addMark(h.point.clone().addScaledVector(h.normal, -0.035), h.normal, 'tear', 0.22 + 0.16 * gone); mk.position.addScaledVector(h.normal, 0.012); I.flutter('fluff', h.point, 6 + Math.round(gone * 12), 0xffffff, 1.4, h.normal);
+  let s = springs.find(q => q.m === m); if (!s) springs.push(s = { m, x: 0, v: 0, y: m.position.y }); s.v = Math.min(5, s.v + 2.6 * Math.min(1.6, dmg));
+  A.at(h.point, () => { A.SFX.thud('fabric', 1.1, 0.95); if (tm) A.SFX.tool(tm, 0.25); if (gone > 0.25) A.SFX.fabric(0.3 + 0.4 * gone, 1.15); }); puff(h.point, 0xd8cfc0, 2, 0.3, 0.15, 0.3); shake = Math.max(shake, 0.06); recoil = 0.5; freeze(20); kick = Math.min(0.08, kick + 0.012);
+  for (const it of I.list) if (!it.dead && !it.held && !it.fixed && Math.hypot(it.body.position.x - h.point.x, it.body.position.z - h.point.z) < 0.9 && it.body.position.y > h.point.y - 0.1) { it.body.wakeUp(); it.body.velocity.y += rand(1, 2); } // what's lying on it bounces
+  addScore(3, h.point, 'small'); if (f.hp <= f.maxHp * 0.4 && !f.warned) { f.warned = true; toast(`The ${f.name} is coming apart`); } if (f.hp <= 0) collapse(f, dir);
+}
+function updateSprings(dt) { const h = Math.min(dt, 0.03); springs = springs.filter(s => { s.v += (-380 * s.x - 15 * s.v) * h; s.x = Math.max(-0.12, Math.min(0.3, s.x + s.v * h)); const k = 1 - s.x, H = s.m.userData.size[1]; if (s.m.userData.freed) { s.m.scale.set(1, 1, 1); return false; } s.m.scale.set(1 + s.x * 0.12, k, 1 + s.x * 0.12); s.m.position.y = s.y - H * s.x / 2; if (Math.abs(s.x) + Math.abs(s.v) < 0.004) { s.m.scale.set(1, 1, 1); s.m.position.y = s.y; return false; } return true; }); }
 function collapse(f, dir) {
   if (f.dead) return; f.dead = true;
   const oi = room.obstacles.indexOf(f.obstacle); if (oi >= 0) room.obstacles.splice(oi, 1);
   room.statics = room.statics.filter(m => !f.parts.includes(m));
   const cx = f.parts.reduce((t, m) => t + m.position.x, 0) / f.parts.length, cz = f.parts.reduce((t, m) => t + m.position.z, 0) / f.parts.length;
+  for (const s of springs) if (f.parts.includes(s.m)) { s.m.position.y = s.y; s.m.userData.freed = true; }
+  if (f.soft) for (const m of f.parts) { I.flutter('fluff', m.position, 16, 0xffffff, 2.2); I.flutter('feather', m.position, 22, 0xffffff, 2); }
   for (const m of f.parts) {
     if (m.userData.body) world.removeBody(m.userData.body);
     const [w, h, d] = m.userData.size, body = new CANNON.Body({ mass: Math.max(1.5, Math.min(25, w * h * d * 500)), collisionFilterGroup: 4, collisionFilterMask: 1, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), position: new CANNON.Vec3(m.position.x, m.position.y, m.position.z) });
@@ -736,9 +771,9 @@ function collapse(f, dir) {
   for (const it of I.list) if (!it.dead && !it.held) { it.body.wakeUp(); it.born = 0; }
   if (f.blob) f.blob.visible = false;
   const c = f.parts[0].position.clone();
-  A.at(c, () => { A.SFX.crack(0.85, rand(0.85, 1)); A.SFX.crack(0.45, rand(1.1, 1.3)); A.SFX.wood(0.7, 0.7); A.SFX.body(1.2); A.SFX.land('wood', 1); });
+  A.at(c, () => { if (f.soft) { A.SFX.fabric(1, 0.85); A.SFX.thud('fabric', 1.2, 0.8); } A.SFX.crack(0.85, rand(0.85, 1)); A.SFX.crack(0.45, rand(1.1, 1.3)); A.SFX.wood(0.7, 0.7); A.SFX.body(1.2); A.SFX.land('wood', 1); });
   shake = Math.max(shake, 0.4); slowUntil = performance.now() + 500; freeze(80); flash(0.15); vibrate(120); puff(c, 0xb0a090, 8, 0.8, 0.4, 0.5);
-  if (state === 'play') { addScore(60, c, 'big'); popup(f.name === 'shelf' ? 'Shelf down!' : 'Table down!', { x: c.x, y: c.y + 0.5, z: c.z }, 'small'); bumpCombo(); }
+  if (state === 'play') { addScore(60, c, 'big'); popup(f.soft ? `${f.name[0].toUpperCase() + f.name.slice(1)} wrecked!` : f.name === 'shelf' ? 'Shelf down!' : 'Table down!', { x: c.x, y: c.y + 0.5, z: c.z }, 'small'); bumpCombo(); }
   emit('collapse');
 }
 // push a hanging lamp away from a hit or a blast
@@ -805,10 +840,10 @@ function resetHeat() { heat = 0; stars = 0; bustedAt = 0; busted = false; siren?
 function addHeat(n) { if (!room.heat || state !== 'play' || ['targets', 'build', 'clean'].includes(opts.gm)) return; heat = Math.min(100, heat + n); lastHeat = performance.now(); }
 function carAlarm(g) {
   if (alarms.some(a => a.g === g && a.until > performance.now())) return;
-  const c = room.cars[g], pos = { x: c.x, y: 0.9, z: c.z };
+  const c = room.cars[g], here = room, pos = { x: c.x, y: 0.9, z: c.z };
   alarms.push({ g, until: performance.now() + 9000, sound: A.loopAt('alarm', pos, 0.55) });
   addHeat(8); popup('Car alarm!', { x: c.x, y: 1.8, z: c.z }, 'small'); emit('alarm');
-  room.cars.forEach((o, g2) => { if (g2 !== g && Math.hypot(o.x - c.x, o.z - c.z) < 12) setTimeout(() => state === 'play' && carAlarm(g2), rand(600, 1500)); }); // the others nearby join in
+  room.cars.forEach((o, g2) => { if (g2 !== g && Math.hypot(o.x - c.x, o.z - c.z) < 12) setTimeout(() => state === 'play' && room === here && carAlarm(g2), rand(600, 1500)); }); // the others nearby join in
 }
 function updateHeat(dt, now) {
   if (!room.heat) return;
@@ -883,12 +918,28 @@ function spill(p, color, size) {
   spills.push({ m, target: 0.35 + size * 1.6, t: 0 }); A.at(fl.point, () => A.SFX.splash(0.25));
   if (spills.length > 16) { const o = spills.shift(); scene.remove(o.m); o.m.material.dispose(); }
 }
-function updateSpills(dt) { for (const s of spills) if (s.t < 1) { s.t = Math.min(1, s.t + dt / 2.2); const k = 1 - Math.pow(1 - s.t, 3); s.m.scale.setScalar(0.05 + (s.target - 0.05) * k); } }
+// boots pick up whatever they walk through and leave it behind, fainter each step
+let foot = null, footSide = 1, drips = [];
+function footprint() {
+  if (floorY !== 0 || room.space) return; const near = (o, r) => Math.hypot(o.position.x - player.x, o.position.z - player.z) < r;
+  const wet = spills.find(s => near(s.m, s.m.scale.x * 0.42)), dust = !wet && marks.find(m => (m.userData.mark === 'powder' || m.userData.mark === 'foam') && near(m, m.geometry.parameters.width * 0.4));
+  if (wet || dust) { foot = { color: (wet ? wet.m : dust).material.color.getHex(), n: 9 }; return; }
+  if (!foot) return; footSide = -footSide; const c = Math.cos(player.yaw), s = Math.sin(player.yaw), h = surfaceHit(new THREE.Vector3(player.x + c * footSide * 0.1, 0.4, player.z - s * footSide * 0.1), DOWN, 0.6); if (!h || h.normal.y < 0.9) return;
+  const m = addMark(h.point, h.normal, 'foot', 0.3, foot.color); m.rotation.set(-Math.PI / 2, 0, player.yaw); m.scale.x = 0.62; m.material.opacity = 0.6 * foot.n / 9; if (--foot.n <= 0) foot = null;
+}
+// a bottle that bursts by a wall leaves a splash there, and it runs
+function wallDrips(p, color) {
+  let best = null; const o = new THREE.Vector3(p.x, p.y, p.z); for (const a of AXES.slice(0, 4)) { const h = surfaceHit(o, a, 0.8); if (h && Math.abs(h.normal.y) < 0.2 && (!best || h.point.distanceTo(o) < best.point.distanceTo(o))) best = h; } if (!best) return;
+  addMark(best.point, best.normal, 'splat', rand(0.35, 0.55), color); const side = new THREE.Vector3(best.normal.z, 0, -best.normal.x);
+  for (let i = 0; i < 4; i++) { const q = best.point.clone().addScaledVector(side, rand(-0.15, 0.15)), len = Math.min(q.y, rand(0.25, 0.8)), m = addMark(q, best.normal, 'drip', 1, color); if (len < 0.05) continue; m.geometry.translate(0, -0.5, 0); m.rotation.set(0, Math.atan2(best.normal.x, best.normal.z), 0); m.scale.set(rand(0.025, 0.05), 0.01, 1); drips.push({ m, len, t: 0, d: rand(1.5, 4) }); }
+}
+function updateSpills(dt) { drips = drips.filter(q => { q.t += dt / q.d; q.m.scale.y = Math.max(0.01, q.len * (1 - Math.pow(1 - Math.min(1, q.t), 2.4))); return q.t < 1; });
+  for (const s of spills) if (s.t < 1) { s.t = Math.min(1, s.t + dt / 2.2); const k = 1 - Math.pow(1 - s.t, 3); s.m.scale.setScalar(0.05 + (s.target - 0.05) * k); } }
 
 // ---------- tools: paintball gun, bowling ball, fire extinguisher, broom
 let shots = [], balls = [], foamSnd = null, foamT = 0, sweepT = 0, broomPhase = 0, bin = null, swept = 0, cleanPrev = { gm: 'zen', weapon: 'bat' }, spotless = false;
 const PAINT = [0xff2a6a, 0x2ad1ff, 0xffd02a, 0x7aff3a, 0xb04aff, 0xff7a1a];
-function resetTools() { gravDrop(true); wrecks.forEach(w => killWreck(w)); wrecks = []; shots.forEach(s => scene.remove(s.m)); balls.forEach(b => { world.removeBody(b.body); scene.remove(b.mesh); }); shots = []; balls = []; toolStop(); bin = null; swept = 0; spotless = false; spills = []; }
+function resetTools() { gravDrop(true); wrecks.forEach(w => killWreck(w)); wrecks = []; shots.forEach(s => scene.remove(s.m)); balls.forEach(b => { world.removeBody(b.body); scene.remove(b.mesh); }); shots = []; balls = []; toolStop(); bin = null; swept = 0; spotless = false; spills = []; drips = []; foot = null; }
 function toolStop() { if (foamSnd) { foamSnd.stop(); foamSnd = null; } }
 function toolOrigin() { if (vr.on && vr.R) { const f = aimF(); return { o: aimO(), f, r: new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize() }; } const o = camera.getWorldPosition(new THREE.Vector3()), f = camera.getWorldDirection(new THREE.Vector3()), r = new THREE.Vector3().crossVectors(f, camera.up).normalize(); return { o: o.clone().addScaledVector(f, 0.45).addScaledVector(r, 0.16).add({ x: 0, y: -0.14, z: 0 }), f, r }; }
 function useTool() {
@@ -939,7 +990,7 @@ function updateTools(dt, now) {
   // extinguisher: a cone of foam that shoves things and coats surfaces
   if (W.tool === 'blow') { // leaf blower: a strong cone of air, no foam
     if (!on) toolStop();
-    else { const { o, f } = toolOrigin(); foamT += dt; if (foamT > 0.05) { foamT = 0; puff(o.clone().addScaledVector(f, 0.6), 0xc8c0b0, 1, 0.14, 0, 0.25, 0.5, f.clone().multiplyScalar(9)); }
+    else { const { o, f } = toolOrigin(); foamT += dt; if (foamT > 0.05) { foamT = 0; puff(o.clone().addScaledVector(f, 0.6), 0xc8c0b0, 1, 0.14, 0, 0.25, 0.5, f.clone().multiplyScalar(9)); I.stir(o.x + f.x * 1.6, o.z + f.z * 1.6, 1.8, 1.2, 2); I.wake(o.x + f.x * 2, o.z + f.z * 2, 1, 4); }
       for (const it of I.list) { if (it.dead || it.fixed || it.held) continue; const q = it.body.position, v = new THREE.Vector3(q.x - o.x, q.y - o.y, q.z - o.z), dist = v.length(); if (dist > 6 || v.normalize().dot(f) < 0.88) continue;
         it.body.wakeUp(); it.born = 0; const k = 30 * dt * (1 - dist / 6.5) / Math.max(0.5, it.def.mass); it.body.velocity.x += f.x * k; it.body.velocity.y += 0.3 * k; it.body.velocity.z += f.z * k; }
       for (const c of I.chunks) { const q = c.body.position, v = new THREE.Vector3(q.x - o.x, q.y - o.y, q.z - o.z), dist = v.length(); if (dist > 6 || v.normalize().dot(f) < 0.85) continue; c.body.wakeUp(); c.body.velocity.x += f.x * 26 * dt; c.body.velocity.y += 4 * dt; c.body.velocity.z += f.z * 26 * dt; }
@@ -965,6 +1016,7 @@ function updateTools(dt, now) {
       const push = (body, light) => { const q = body.position, dx = q.x - cx, dz = q.z - cz; if (q.y > 0.6 || dx * dx + dz * dz > 1.7) return; body.wakeUp(); const s = Math.sin(broomPhase) * 0.3, k = light ? rand(2.6, 3.6) : rand(0.5, 0.9);
         let d = fwd; if (bin) { const tb = new THREE.Vector3(bin.x - q.x, 0, bin.z - q.z), L = tb.length(); if (L < 6 && tb.normalize().dot(fwd) > 0) d = fwd.clone().multiplyScalar(0.25).addScaledVector(tb, 0.75).normalize(); } // sweeping toward the bin guides the pile into it
         body.velocity.set(d.x * k + side.x * s, 0.15, d.z * k + side.z * s); moved++; };
+      I.wake(cx, cz, 1.25, 24); const fl = I.sweepBits(cx, cz, 0.85); swept += fl; moved += fl; I.stir(cx, cz, 1.4, 0.25, 0.5); // feathers and paper go straight into the dustpan
       for (const c of I.chunks) push(c.body, true);
       for (const it of I.list) if (!it.dead && !it.fixed && !it.held && it.def.size < 0.35) push(it.body, false);
       A.SFX.sweep(0.9, Math.min(1, moved / 8));
@@ -973,7 +1025,7 @@ function updateTools(dt, now) {
       for (const c of [...I.chunks]) { const q = c.body.position; const db = Math.hypot(q.x - bin.x, q.z - bin.z);
         if (W.tool === 'broom' && db < 1.1 && db > 0.45 && q.y < 0.5) { c.body.wakeUp(); c.body.velocity.x = (bin.x - q.x) / db * 1.3; c.body.velocity.z = (bin.z - q.z) / db * 1.3; } // the bin's lip catches what lands near it
         if (q.y < 0.7 && db < 0.55) { world.removeBody(c.body); scene.remove(c.mesh); I.chunks.splice(I.chunks.indexOf(c), 1); swept++; if (swept % 3 === 0) A.at({ x: bin.x, y: 0.3, z: bin.z }, () => A.SFX.land(c.kind || 'glass', 0.25)); } }
-      if (opts.gm === 'clean') { if (!spotless && swept > 0 && I.chunks.length === 0) { spotless = true; banner('Spotless!'); A.SFX.unlock(); addStat('spotless'); } }
+      if (opts.gm === 'clean') { if (!spotless && swept > 0 && I.messy() === 0) { spotless = true; banner('Spotless!'); A.SFX.unlock(); addStat('spotless'); } }
     }
   }
 }
@@ -1073,6 +1125,7 @@ function groundPound() { // jump and slam: a shockwave through everything around
     for (const it of I.list) { if (it.dead || it.held) continue; const q = it.body.position, d = Math.hypot(q.x - P.x, q.z - P.z); if (d > R) continue; const k = 1 - d / R;
       if (!it.fixed) { it.body.wakeUp(); it.born = 0; it.body.velocity.set(it.body.velocity.x + (q.x - P.x) / (d || 1) * 4 * k, it.body.velocity.y + 6 * k, it.body.velocity.z + (q.z - P.z) / (d || 1) * 4 * k); }
       if (it.def.hp !== Infinity && d < 2.6 && (it.def.size < 0.4 || it.key === 'mini' || it.key === 'minitree')) setTimeout(() => !it.dead && I.shatter(it, new THREE.Vector3(q.x - P.x, 0.6, q.z - P.z).normalize(), 3, false), 40 + d * 60); }
+    I.wake(P.x, P.z, R * 0.7, 40); I.stir(P.x, P.z, R, 2.4, 2);
     for (const c of I.chunks) { const q = c.body.position, d = Math.hypot(q.x - P.x, q.z - P.z); if (d < R) { c.body.wakeUp(); c.body.velocity.y += 5 * (1 - d / R); } }
     for (const f of room.furniture) { if (f.dead) continue; const c = f.parts[0].position, d = Math.hypot(c.x - P.x, c.z - P.z); if (d < 2.6) { f.hp -= 4; if (f.hp <= 0) collapse(f, new THREE.Vector3(c.x - P.x, 0, c.z - P.z).normalize()); } }
     if (state === 'play') { addScore(10, P, 'small'); emit('pound'); addStat('pounds'); if (floorY === 0) poundFloor(P); }
@@ -1544,7 +1597,7 @@ function updateMachines(dt, now) {
 }
 // ---------- Fire: blasts set wood alight, flames spread to whatever is close, the extinguisher puts them out
 let fires = [], fireTex = null, fireSnd = null, fireLight = null, fireT = 0;
-const burnable = it => it.def.kind === 'wood' && !it.dead && !it.held;
+const burnable = it => ['wood', 'fabric', 'paper'].includes(it.def.kind) && !it.dead && !it.held;
 function flameTex() {
   if (fireTex) return fireTex; const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g = c.getContext('2d');
   const gr = g.createRadialGradient(32, 70, 2, 32, 58, 34); gr.addColorStop(0, 'rgba(255,214,120,.95)'); gr.addColorStop(0.3, 'rgba(255,130,30,.8)'); gr.addColorStop(0.7, 'rgba(210,50,5,.4)'); gr.addColorStop(1, 'rgba(160,20,0,0)');
@@ -2426,13 +2479,13 @@ function endSession() {
   persist();
   const fresh = Object.keys(WEAPONS).filter(k => unlocked(k) && !before.includes(k));
   if (siren) { siren.stop(); siren = null; } alarms.forEach(a => a.sound?.stop()); toolStop(); if (driving) exitCar(); museumAlarm?.sound?.stop(); breaches.forEach(b => { b.sound?.stop(); b.sound = null; }); cars.forEach(c => { c.alarm?.stop(); c.alarm = null; }); A.setRain(0); $('palette').classList.add('hidden');
-  $('cleanBtn').classList.toggle('hidden', opts.gm === 'clean' || I.chunks.length < 12);
-  $('rating').textContent = opts.gm === 'clean' ? (I.chunks.length === 0 ? 'Spotless. Feel better?' : `Swept ${swept} pieces`) : busted ? 'Busted! The cops got you' : attack ? (cleared ? `Cleared in ${fmtTime(elapsed)}` : 'Room not cleared')
+  $('cleanBtn').classList.toggle('hidden', opts.gm === 'clean' || I.messy() < 12);
+  $('rating').textContent = opts.gm === 'clean' ? (I.messy() === 0 ? 'Spotless. Feel better?' : `Swept ${swept} pieces`) : busted ? 'Busted! The cops got you' : attack ? (cleared ? `Cleared in ${fmtTime(elapsed)}` : 'Room not cleared')
     : opts.gm === 'zen' ? 'Feeling better?' : opts.gm === 'targets' ? `${targetsHit} targets hit`
     : smashed < 10 ? 'Mildly annoyed' : smashed < 25 ? 'Properly cross' : smashed < 45 ? 'Furious' : 'Absolute menace';
   const stat = (l, v) => `<div class="stat"><div class="lbl">${l}</div><div class="val">${v}</div></div>`;
   $('stats').innerHTML = stat('Score', score) + stat('Smashed', smashed) + stat('Best combo', 'x' + bestCombo) + stat('Throws', throws) +
-    ['glass', 'ceramic', 'electronics', 'wood', 'stone', 'plastic'].filter(k => byKind[k]).map(k => stat(k[0].toUpperCase() + k.slice(1), byKind[k])).join('');
+    ['glass', 'ceramic', 'electronics', 'wood', 'stone', 'plastic', 'fabric', 'paper'].filter(k => byKind[k]).map(k => stat(k[0].toUpperCase() + k.slice(1), byKind[k])).join('');
   const rows = save.best[key] || [], rank = rows.indexOf(entry);
   $('scores').innerHTML = `<div class="lbl">Your ${attack ? 'fastest clears' : 'top scores'}: ${SCENES[opts.scene].name}, ${GMODES[opts.gm].name} (${opts.mode})</div>` + (rows.length ? rows.map((e, i) =>
     `<div class="score-row${i === rank ? ' me' : ''}"><span>${i + 1}.</span><span>${attack ? fmtTime(e.time) : e.score.toLocaleString()}</span><span>${e.smashed} smashed</span><span>${WEAPONS[e.w]?.name || ''}</span></div>`).join('') : '<div class="score-row"><span></span><span>No clears yet</span></div>');
@@ -2646,8 +2699,8 @@ function updatePlayer(dt) {
     player.bob += dt * (9 + 2.6 * bod.run - 2.5 * bod.crouch);
     const ph = Math.floor(player.bob / Math.PI);
     if (ph !== lastStep) { lastStep = ph; // a footstep; crunch if there's broken glass or china underfoot
-      const crunch = I.chunks.some(c => (c.kind === 'glass' || c.kind === 'ceramic') && c.body.position.y < 0.2 && Math.hypot(c.body.position.x - player.x, c.body.position.z - player.z) < 0.45);
-      A.SFX.step(STEP[opts.scene] || 'stone', crunch); }
+      const crunch = I.chunks.some(c => (c.kind === 'glass' || c.kind === 'ceramic') && c.body.position.y < 0.2 && Math.hypot(c.body.position.x - player.x, c.body.position.z - player.z) < 0.45) || ['glass', 'ceramic'].includes(I.near(player.x, player.z, 0.4));
+      A.SFX.step(STEP[opts.scene] || 'stone', crunch); I.stir(player.x, player.z, 0.6, 0.45, floorY + 0.4); footprint(); }
   }
 }
 const STEP = { classic: 'stone', abandoned: 'stone', haunted: 'wood', office: 'carpet', kitchen: 'stone', caryard: 'stone', studio: 'wood' };
@@ -2724,7 +2777,7 @@ function frame(now) {
     if (!tut) timeLeft -= rdt; // the clock waits while you learn
     if (driving) updateDriving(rdt); else if (vr.on) vrUpdate(rdt, now); else updatePlayer(rdt);
     updateCars(rdt, now); if (room.follow) { room.follow.x = player.x; room.follow.z = player.z; A.setRain(room.day ? room.day.rain : 0); }
-    updateTut(); updateMission(now); updateLamps(now); updatePipes(dt, now); updateHeat(rdt, now); updateTools(rdt, now); updateSpills(rdt); updateRooms(rdt, now);
+    updateTut(); updateMission(now); updateLamps(now); updatePipes(dt, now); updateHeat(rdt, now); updateTools(rdt, now); updateSpills(rdt); updateSprings(dt); updateRooms(rdt, now);
     if (mouseHeld && swingT < 0) startSwing();
     if (swingT >= 0) {
       // holding the button pauses a weapon swing at the top to wind up a heavy hit
@@ -2792,7 +2845,7 @@ function frame(now) {
     else if (!isFinite(timeLeft)) $('time').textContent = '∞';
     else { const tl2 = Math.max(0, Math.ceil(timeLeft)); $('time').textContent = Math.floor(tl2 / 60) + ':' + String(tl2 % 60).padStart(2, '0'); }
     $('time').classList.toggle('low', isFinite(timeLeft) && timeLeft <= 10);
-    $('extra').textContent = opts.gm === 'attack' ? `${remaining()} left` : opts.gm === 'targets' ? `${targetsHit} targets` : opts.gm === 'clean' ? `Swept ${swept} · ${I.chunks.length} left` : '';
+    $('extra').textContent = opts.gm === 'attack' ? `${remaining()} left` : opts.gm === 'targets' ? `${targetsHit} targets` : opts.gm === 'clean' ? `Swept ${swept} · ${I.messy()} left` : '';
     $('score').textContent = score; $('smashed').textContent = smashed;
     $('combo').textContent = combo >= 3 ? 'Combo x' + combo : '';
     const rage = now < rageUntil;

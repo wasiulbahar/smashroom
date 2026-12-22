@@ -15,6 +15,9 @@ A rage room in your browser. Two minutes, one room, everything breaks.
 - **Best smash replay.** Your best moment plays back in slow motion at the end, and you can save it as a video clip.
 - **Smash, grab and throw.** 40+ breakable things: glass, china, TVs, monitors, printers, laptops, furniture, cinder blocks. Thrown things break easier and score more.
 - **Anything you hold is a weapon.** Pick up a pan, a chair or a bottle and hit things with it. Breakable things break in your hand.
+- **Damage builds up.** Metal and plastic cave in where you hit them, china, wood and stone lose a corner before they give out, and cracks spread with every blow.
+- **The mess stays.** Shards and scraps stay on the floor instead of vanishing, drinks run down the walls, and you leave footprints after stepping in a spill. Sweep it all up afterwards.
+- **Soft things.** Cushions burst into feathers, teddy bears lose their stuffing, cardboard boxes crumple and stacks of paper fly everywhere. The apartment's sofa and bed can be torn apart.
 - **Wreck the room.** Tables and shelves give way after enough hits, lights pop and go dark, walls crack into holes.
 - **Missions and achievements.** Short timed missions pop up during classic and zen rounds; 17 achievements are tracked across rounds.
 - **Use the wreckage.** Legs, boards and beams from wrecked tables and shelves can be picked up and swung.

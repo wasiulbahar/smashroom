@@ -133,13 +133,14 @@ const SYN = {
 };
 
 // recorded CC0 samples (assets/sounds, see CREDITS.txt); generated sounds are the fallback until they load
-const SETS = { glass: 7, glasshit: 2, ceramic: 5, crash: 3, wood: 4, stone: 3, metal: 6, metalfall: 5, rockfall: 9, woodfall: 2, thud: 3, punch: 5, slap: 5, clink: 5, debris: 4, plastic: 5, stepwood: 3, stepstone: 1, crack: 5, zap: 1, splash: 2, spray: 1, bag: 6, type: 1, door: 2, keys: 2, siren: 1, alarm: 1, pball: 3, roll: 1, scuff: 3, wave: 3, birds: 1, rain: 1, engine: 1, skid: 1, fire: 1, thunder: 1, meow: 2, bark: 1, purr: 1 };
+const SETS = { glass: 7, glasshit: 2, ceramic: 5, crash: 3, wood: 4, stone: 3, metal: 6, metalfall: 5, rockfall: 9, woodfall: 2, thud: 3, punch: 5, slap: 5, clink: 5, debris: 4, plastic: 5, stepwood: 3, stepstone: 1, crack: 5, zap: 1, splash: 2, spray: 1, bag: 6, type: 1, door: 2, keys: 2, siren: 1, alarm: 1, pball: 3, roll: 1, scuff: 3, wave: 3, birds: 1, rain: 1, engine: 1, skid: 1, fire: 1, thunder: 1, meow: 2, bark: 1, purr: 1, rip: 3, crumple: 3 };
 const bufs = {};
 const WAV = new Set(['engine']); // tiny seamless loops stay WAV: mp3 adds gaps at the loop point
 function loadSamples() {
   for (const [set, n] of Object.entries(SETS)) for (let i = 0; i < n; i++)
     fetch(`assets/sounds/${set}_${i}.${WAV.has(set) ? 'wav' : 'mp3'}`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(d => (bufs[set] ??= []).push(d)).catch(() => {});
 }
+let floorSoft = false; export const setFloor = s => { floorSoft = s === 'carpet' || s === 'grass' || s === 'sand'; };
 const has = k => bufs[k] && bufs[k].length;
 function smp(set, gain = 1, rate = 1, delay = 0) {
   if (!ac || !has(set)) return false;
@@ -159,13 +160,26 @@ export const SFX = {
   explosive(i = 1) { smp('metal', i, 0.7); },
   photo(i = 1) { if (!smp('wood', 0.7 * i, 1.2)) return SYN.photo(i); smp('slap', 0.4 * i, 1.3); },
   metal(i = 1, r = 1) { smp('metal', i, r) || SYN.metal(i); },
-  thud(kind, i = 1, r = 1) { const k = kind === 'metal' ? 'metal' : kind === 'glass' || kind === 'ceramic' ? 'glasshit' : 'thud'; smp(k, i, r) || SYN.thud(kind, i); },
+  fabric(i = 1, r = 1) { smp('rip', 0.75 * i, r * 1.05) || SYN.plastic(i * 0.4); smp('bag', 0.35 * i, 0.7); }, // seams going, then the stuffing
+  paper(i = 1, r = 1) { smp('crumple', 0.8 * i, r) || SYN.plastic(i * 0.5); smp('rip', 0.3 * i, 1.3 * r, 0.06); },
+  // the thing in your hand has a voice too: a bat knocks, steel rings, a sledge thumps
+  tool(mat, i = 1) { if (mat === 'steel') smp('metal', 0.22 * i, 1.75); else if (mat === 'blade') smp('metal', 0.16 * i, 2.4); else if (mat === 'wood') smp('thud', 0.4 * i, 1.35); else if (mat === 'iron') { smp('metal', 0.2 * i, 0.75); SFX.body(0.7 * i); } },
+  // how close it is to giving way: glass ticks, wood creaks, electronics rattle. k runs from 0 (fresh) to 1 (nearly gone)
+  strain(kind, k, i = 1) {
+    if (kind === 'glass' || kind === 'ceramic') { smp('glasshit', 0.35 * i * (0.5 + k), 1.3); for (let n = 0; n < 1 + k * 4; n++) smp('clink', 0.13 * i * (1 - n * 0.15), rand(1.5, 2.1), 0.05 + n * rand(0.04, 0.12)); }
+    else if (kind === 'wood') smp('crack', (0.3 + 0.45 * k) * i, 1.35 - 0.45 * k); else if (kind === 'stone') smp('rockfall', (0.3 + 0.3 * k) * i, 1.1);
+    else if (kind === 'electronics') { smp('plastic', 0.35 * i, 0.9); smp('debris', (0.08 + 0.2 * k) * i, 0.8, 0.07); if (k > 0.5) smp('zap', 0.16 * i, 1.4, 0.1); }
+  },
+  thud(kind, i = 1, r = 1) { if (kind === 'fabric') { smp('bag', 0.6 * i, 0.72 * r); smp('scuff', 0.35 * i, 1.1); return; } if (kind === 'paper') { smp('crumple', 0.5 * i, 1.15 * r); smp('thud', 0.35 * i, 0.8); return; }
+    const k = kind === 'metal' ? 'metal' : kind === 'glass' || kind === 'ceramic' ? 'glasshit' : 'thud'; smp(k, i, r) || SYN.thud(kind, i); },
   clink(kind, i = 1) { SFX.land(kind, i); },
   // a piece of debris landing or two things knocking together
-  land(kind, i = 1) {
-    const ok = kind === 'glass' ? smp(Math.random() < 0.5 ? 'debris' : 'clink', 0.4 * i, rand(1, 1.5)) : kind === 'ceramic' ? smp('clink', 0.5 * i, rand(0.9, 1.3))
-      : kind === 'metal' || kind === 'explosive' ? smp('metalfall', 0.45 * i) : kind === 'stone' ? smp('rockfall', 0.5 * i) : kind === 'wood' || kind === 'photo' ? smp('woodfall', 0.4 * i, rand(1, 1.4))
-      : kind === 'clay' ? smp('punch', 0.25 * i, 0.6) : smp('plastic', 0.3 * i, rand(1.1, 1.5));
+  land(kind, i = 1, size = 0) { // big pieces land lower; a carpet or grass swallows most of it
+    if (floorSoft && kind !== 'fabric') { smp('stepwood', 0.3 * i, rand(0.6, 0.75)); i *= 0.4; }
+    if (kind === 'fabric') { smp('scuff', 0.25 * i, rand(0.8, 1)); smp('bag', 0.2 * i, 0.6); return; } if (kind === 'paper') { smp('crumple', 0.22 * i, rand(1.3, 1.6)); return; }
+    const z = size ? Math.max(0.68, Math.min(1.35, 1.3 - size * 1.1)) : 1, rz = (a, b) => z * (a + Math.random() * (b - a)), ok = kind === 'glass' ? smp(Math.random() < 0.5 ? 'debris' : 'clink', 0.4 * i, rz(1, 1.5)) : kind === 'ceramic' ? smp('clink', 0.5 * i, rz(0.9, 1.3))
+      : kind === 'metal' || kind === 'explosive' ? smp('metalfall', 0.45 * i, z) : kind === 'stone' ? smp('rockfall', 0.5 * i, z) : kind === 'wood' || kind === 'photo' ? smp('woodfall', 0.4 * i, rz(1, 1.4))
+      : kind === 'clay' ? smp('punch', 0.25 * i, 0.6) : smp('plastic', 0.3 * i, rz(1.1, 1.5));
     if (!ok) SYN.clink(kind, i);
   },
   static(i = 1) { if (!ac) return; const t = now(); nz(t, 0.3, 'bandpass', 2400, 0.4, 0.22 * i); nz(t + 0.05, 0.12, 'highpass', 5000, 0.7, 0.1 * i); }, // radio tuning between stations

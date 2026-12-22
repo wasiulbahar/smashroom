@@ -1,12 +1,12 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=31';
+import { canvasTex } from './style.js?v=32';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=31';
-import { loadModel, fitInto } from './models.js?v=31';
-import { sky, generate } from './surfaces.js?v=31';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=31';
+import { buildCity } from './city.js?v=32';
+import { loadModel, fitInto } from './models.js?v=32';
+import { sky, generate } from './surfaces.js?v=32';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=32';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -30,6 +30,7 @@ function kit({ scene, world, S, items }) {
   K.blob = (x, z, w, d, ry = 0, y = 0.004) => { if (!R) return null; const m = new THREE.Mesh(blobGeo, blobMat); m.scale.set(w + 0.32, 1, d + 0.32); m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 1; scene.add(m); return m; };
   // tables and shelves that can be wrecked: main.js damages them and turns their parts loose when they give out
   const furn = (name, parts, obstacle, hp) => { const f = { name, parts, obstacle, hp, maxHp: hp, dead: false }; parts.forEach(m => { m.userData.furn = f; }); K.furniture.push(f); return f; };
+  K.soft = (name, parts, ob, hp) => { K.obstacles.push(ob); furn(name, parts, ob, hp).soft = true; };
   K.cyl = (r, h, mat, x, y, z, o = {}) => {
     const cg = new THREE.CylinderGeometry(o.rt ?? r, r, h, o.seg || 20), mesh = new THREE.Mesh(R ? cylUV(cg, r, h, mat) : cg, mat); if (R && r > 0.05 && y - h / 2 < 0.05 && o.phys !== false) K.blob(x, z, r * 2, r * 2); mesh.position.set(x, y, z); mesh.rotation.set(o.rx || 0, 0, o.rz || 0);
     mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh); if (o.outline !== false) S.outline(mesh, 1.03); if (o.phys !== false) K.statics.push(mesh);
@@ -120,6 +121,7 @@ function kit({ scene, world, S, items }) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, h), new THREE.MeshBasicMaterial({ color, map: grad, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     m.geometry.translate(0, -len / 2, 0); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m);
   };
+  K.item = (key, x, y, z, ry = 0) => items.add(key, x, y, z, ry);
   K.fixed = (key, x, y, z, ry = 0, o = {}) => { K.hung.push([x, z, o.w || 0.8, y, o.h || 1]); return items.add(key, x, y, z, ry, o); };
   K.sky = (o, bright = 1.2) => { scene.background = sky(o); scene.backgroundIntensity = bright; };
   K.sun = (dir, dist = 14) => dir.map(v => v / Math.hypot(...dir) * dist);
@@ -164,7 +166,7 @@ function sign(lines, bg, fg, w = 512, h = 384) {
     lines.forEach(([t, s, y]) => { g.font = `${s}px Rubik, Arial, sans-serif`; g.fillText(t, w / 2, y); }); });
 }
 
-const MIXED = ['gascan', 'bottle', 'bottle', 'cup', 'wineglass', 'vase', 'plate', 'platestack', 'mug', 'bowl', 'teapot', 'pot', 'keyboard', 'monitor', 'tv', 'printer', 'laptop', 'phone', 'lamp', 'speaker', 'clock', 'frame', 'chair', 'stool', 'pan', 'jar', 'microwave'];
+const MIXED = ['gascan', 'pillow', 'cardbox', 'papers', 'bottle', 'bottle', 'cup', 'wineglass', 'vase', 'plate', 'platestack', 'mug', 'bowl', 'teapot', 'pot', 'keyboard', 'monitor', 'tv', 'printer', 'laptop', 'phone', 'lamp', 'speaker', 'clock', 'frame', 'chair', 'stool', 'pan', 'jar', 'microwave'];
 
 export const SCENES = {
   classic: {
@@ -245,7 +247,7 @@ export const SCENES = {
       K.decal(spray('X', '#e8202c', 160, 300, 260), 1, 0.9, -5.39, 1.6, -2, Math.PI / 2);
       K.decal(spray('WHO WAS HERE', '#2f9bff', 80), 3, 0.8, 5.39, 1.5, 1.5, -Math.PI / 2);
       K.dust(600, K.bounds, 3.6);
-      return { ...K, pool: ['gascan', 'bottle', 'bottle', 'jar', 'crt', 'tv', 'monitor', 'cinder', 'cinder', 'chair', 'stool', 'vase', 'pot', 'flowerpot', 'lamp', 'speaker', 'crate', 'microwave'], start: { x: 0, z: 2.8 }, amb: 'abandoned', photoSpots: [[-1.5, -4.2, 0], [1.6, -4.2, 0]] };
+      return { ...K, pool: ['gascan', 'bottle', 'bottle', 'jar', 'crt', 'cardbox', 'cardbox', 'papers', 'tv', 'monitor', 'cinder', 'cinder', 'chair', 'stool', 'vase', 'pot', 'flowerpot', 'lamp', 'speaker', 'crate', 'microwave'], start: { x: 0, z: 2.8 }, amb: 'abandoned', photoSpots: [[-1.5, -4.2, 0], [1.6, -4.2, 0]] };
     },
   },
   haunted: {
@@ -290,7 +292,7 @@ export const SCENES = {
         moon.intensity = Math.random() < 0.0025 ? K.v(9, 4) : Math.max(K.v(0.6, 0.6), moon.intensity * 0.85);
       });
       K.dust(250, K.bounds, 3.2);
-      return { ...K, pool: ['gascan', 'plate', 'platestack', 'teapot', 'cup', 'wineglass', 'bowl', 'jug', 'vase', 'doll', 'doll', 'candlestick', 'clock', 'frame', 'lamp', 'chair', 'stool', 'jar'], start: { x: 0, z: 3 }, amb: 'haunted', photoSpots: [[-2.8, 0.2, 0.4], [2.6, -2.4, -0.4]] };
+      return { ...K, pool: ['gascan', 'plate', 'platestack', 'teapot', 'cup', 'teddy', 'teddy', 'pillow', 'wineglass', 'bowl', 'jug', 'vase', 'doll', 'doll', 'candlestick', 'clock', 'frame', 'lamp', 'chair', 'stool', 'jar'], start: { x: 0, z: 3 }, amb: 'haunted', photoSpots: [[-2.8, 0.2, 0.4], [2.6, -2.4, -0.4]] };
     },
   },
   office: {
@@ -327,7 +329,7 @@ export const SCENES = {
       K.decal(wb, 2.4, 1.4, 2.2, 1.7, -4.98, 0);
       K.model('WetFloorSign_01', 1.2, 0, 0.6, { h: 0.62, w: 0.4, d: 0.4, ry: 0.4 });
       K.updates.push(t => { const p = panels[4]; if (p.userData.broken) return; const on = Math.sin(t * 37) > -0.9 || Math.random() > 0.3; p.visible = on; });
-      return { ...K, pool: ['gascan', 'monitor', 'monitor', 'keyboard', 'keyboard', 'mug', 'mug', 'phone', 'laptop', 'printer', 'lamp', 'flowerpot', 'watercooler', 'speaker', 'frame', 'clock', 'chair', 'crt'], start: { x: 0, z: 3.6 }, amb: 'office', photoSpots: [[-0.8, -4.3, 0], [4.2, -2.6, -0.6]] };
+      return { ...K, pool: ['gascan', 'monitor', 'monitor', 'keyboard', 'keyboard', 'papers', 'papers', 'papers', 'cardbox', 'cardbox', 'mug', 'mug', 'phone', 'laptop', 'printer', 'lamp', 'flowerpot', 'watercooler', 'speaker', 'frame', 'clock', 'chair', 'crt'], start: { x: 0, z: 3.6 }, amb: 'office', photoSpots: [[-0.8, -4.3, 0], [4.2, -2.6, -0.6]] };
     },
   },
   kitchen: {
@@ -388,7 +390,7 @@ export const SCENES = {
       K.table(4.5, 5.6, 1.4, 1, 0.15, wood, wood, { solid: true });
       K.floor([[-2.8, 1], [2.8, 0.5], [-3, -4.5], [2.8, -5.5], [-7, -1], [7, -2], [1.4, 3.4], [2.5, 6.8], [-7, 6], [0.5, 7.6], [-6.8, 2.2], [3.6, -7.4], [-1.4, -7.6]]);
       K.decal(spray('JUNK YARD', '#f4e6c8', 110), 4, 1.1, 0, 2, -W / 2 + 0.16, 0);
-      return { ...K, pool: ['gascan', 'gascan', 'tv', 'crt', 'crt', 'monitor', 'bottle', 'bottle', 'cinder', 'crate', 'speaker', 'microwave', 'chair', 'jar', 'vase', 'pot', 'lamp'], start: { x: 1.6, z: 5 }, amb: 'caryard', photoSpots: [[-3.5, -1.5, 0.4], [3.5, -1.5, -0.4]] };
+      return { ...K, pool: ['gascan', 'gascan', 'tv', 'crt', 'crt', 'monitor', 'bottle', 'cardbox', 'bottle', 'cinder', 'crate', 'speaker', 'microwave', 'chair', 'jar', 'vase', 'pot', 'lamp'], start: { x: 1.6, z: 5 }, amb: 'caryard', photoSpots: [[-3.5, -1.5, 0.4], [3.5, -1.5, -0.4]] };
     },
   },
   apartment: {
@@ -411,9 +413,8 @@ export const SCENES = {
       if (S.realistic) { const P = makeParts(scene); for (const x of [-3, 3]) P.at(0, 0, -4, 0, q => WALL.curtains(q, x, 0.12, 2.3, 1.5, S.mat('fabric', 0x8a9aa8), S.mat('metal', 0x6a6258))); P.done(); K.hung.push([-3, -4, 2.6, 1.2, 2.4], [3, -4, 2.6, 1.2, 2.4]);
         K.plane(3.4, 2.5, new THREE.MeshStandardMaterial({ map: rug(3.4, 2.5, '#c8bca6', '#4a5a66', '#9a5a44'), roughness: 1 }), 0, 0.006, -0.7, 0, -Math.PI / 2); }
       // living area: sofa facing the TV, glass coffee table
-      K.box(2.2, 0.42, 0.85, fab, 0, 0.21, 0.6, { outline: true }); K.box(2.2, 0.5, 0.2, fab, 0, 0.67, 0.95, { outline: true });
-      for (const s of [-1, 1]) K.box(0.2, 0.6, 0.85, fab, s * 1.2, 0.3, 0.6, { outline: true });
-      K.obstacles.push([-1.3, 1.3, 0.15, 1.05]);
+      K.soft('sofa', [K.box(2.2, 0.42, 0.85, fab, 0, 0.21, 0.6, { outline: true }), K.box(2.2, 0.5, 0.2, fab, 0, 0.67, 0.95, { outline: true }), ...[-1, 1].map(s => K.box(0.2, 0.6, 0.85, fab, s * 1.2, 0.3, 0.6, { outline: true }))], [-1.3, 1.3, 0.15, 1.05], 12);
+      for (const [x, a] of [[-0.75, 0.3], [0.7, -0.25]]) K.item('pillow', x, 0.5, 0.55, a);
       K.fixed('coffeetable', 0, 0.21, -1, 0);
       // kitchen corner: fridge, counter, dining table
       K.fixed('fridge', 4.55, 0.9, -3.55, 0); K.obstacles.push([4.2, 4.9, -3.9, -3.2]);
@@ -431,13 +432,13 @@ export const SCENES = {
       K.floor([[-2.6, 1], [2.4, -0.4], [-1.8, 3.2], [1, 3.4], [-3.4, -2.6], [0, 5.6], [-1.2, 7.2], [1.8, 7.4]]);
       // bedroom at the front: bed, bedside table, desk, wardrobe
       const bedding = S.mat('fabric', 0xd8d0c4);
-      K.box(1.6, 0.42, 2.1, bedding, -3.7, 0.21, 6.7, { outline: true }); K.box(1.7, 1, 0.1, dark, -3.7, 0.5, 7.8, { outline: true }); K.obstacles.push([-4.5, -2.9, 5.6, 7.9]);
+      K.soft('bed', [K.box(1.6, 0.42, 2.1, bedding, -3.7, 0.21, 6.7, { outline: true }), K.box(1.7, 1, 0.1, dark, -3.7, 0.5, 7.8, { outline: true })], [-4.5, -2.9, 5.6, 7.9], 12); for (const x of [-4.1, -3.3]) K.item('pillow', x, 0.5, 7.4, rand(-0.2, 0.2)); K.item('teddy', -3.7, 0.6, 7.2, 3.1);
       K.table(-2.4, 7.5, 0.5, 0.45, 0.55, dark, dark, { solid: true });
       K.table(3.6, 7, 1.6, 0.7, 0.75, wood, dark);
       K.box(0.6, 2, 1.4, dark, 4.65, 1, 4.6, { outline: true }); K.obstacles.push([4.3, 5, 3.9, 5.3]);
       K.bulb(0, 2.3, 6, 0xffdcae, K.v(4, 3), { cage: false, cord: 0.45, r: 0.07 });
       K.light('point', 0xffe0c0, K.v(3, 3), 0, 2.2, 6.5, { dist: 8 });
-      return { ...K, pipes: true, pool: ['gascan', 'plate', 'platestack', 'mug', 'wineglass', 'bottle', 'bottle', 'vase', 'lamp', 'frame', 'clock', 'laptop', 'speaker', 'flowerpot', 'bowl', 'jar', 'teapot', 'phone', 'chair', 'stool', 'crt', 'fishbowl', 'microwave'], start: { x: 0, z: 2.9 }, amb: 'apartment', photoSpots: [[-2.4, 1, 0.3], [2.4, -1.6, -0.3]] };
+      return { ...K, pipes: true, pool: ['gascan', 'plate', 'platestack', 'mug', 'wineglass', 'pillow', 'pillow', 'teddy', 'papers', 'cardbox', 'bottle', 'bottle', 'vase', 'lamp', 'frame', 'clock', 'laptop', 'speaker', 'flowerpot', 'bowl', 'jar', 'teapot', 'phone', 'chair', 'stool', 'crt', 'fishbowl', 'microwave'], start: { x: 0, z: 2.9 }, amb: 'apartment', photoSpots: [[-2.4, 1, 0.3], [2.4, -1.6, -0.3]] };
     },
   },
   downtown: {
@@ -511,14 +512,14 @@ export const SCENES = {
       scene.background = new THREE.Color(K.v(0x070912, 0x161230)); scene.fog = new THREE.Fog(K.v(0x0a0c18, 0x161230), 14, 34);
       K.hemi(0x8090c0, 0x201820, K.v(0.25, 0.7));
       K.light('dir', 0x9fb0ff, K.v(0.8, 0.5), -6, 14, 8, { target: [0, 0, 0], shadow: true, size: 16 });
-      return { ...K, heat: true, pool: ['gascan', 'gascan', 'bottle', 'bottle', 'bottle', 'tv', 'crt', 'monitor', 'cinder', 'crate', 'speaker', 'microwave', 'chair', 'lamp', 'jar', 'vase', 'pot', 'laptop', 'mug'], start: { x: 0, z: 12 }, amb: 'city', photoSpots: [[-1.6, -10, 0.2], [1.6, -10, -0.2]] };
+      return { ...K, heat: true, pool: ['gascan', 'gascan', 'bottle', 'bottle', 'bottle', 'tv', 'crt', 'monitor', 'cinder', 'crate', 'cardbox', 'cardbox', 'speaker', 'microwave', 'chair', 'lamp', 'jar', 'vase', 'pot', 'laptop', 'mug'], start: { x: 0, z: 12 }, amb: 'city', photoSpots: [[-1.6, -10, 0.2], [1.6, -10, -0.2]] };
     },
   },
   city: {
     name: 'Open city', desc: 'Free roam a whole city: day and night, rain, a gas station, a park, a building site. Get in any parked car with E; V switches between first and third person.', exposure: 1, env: 0.5, heat: true, open: true,
     build(ctx) {
       const K = kit(ctx), c = buildCity(ctx, K, { spray });
-      return { ...K, ...c, heat: true, open: true, batch: 70, cityCars: c.cars, pool: ['gascan', 'gascan', 'bottle', 'bottle', 'bottle', 'tv', 'crt', 'monitor', 'cinder', 'cinder', 'crate', 'crate', 'speaker', 'microwave', 'chair', 'stool', 'lamp', 'jar', 'vase', 'pot', 'laptop', 'mug', 'flowerpot'], start: { x: 3, z: 12 }, amb: 'city', photoSpots: [[-7, 22, 0], [7, 30, 0]] };
+      return { ...K, ...c, heat: true, open: true, batch: 70, cityCars: c.cars, pool: ['gascan', 'gascan', 'bottle', 'bottle', 'bottle', 'tv', 'crt', 'monitor', 'cinder', 'cinder', 'cardbox', 'cardbox', 'crate', 'crate', 'speaker', 'microwave', 'chair', 'stool', 'lamp', 'jar', 'vase', 'pot', 'laptop', 'mug', 'flowerpot'], start: { x: 3, z: 12 }, amb: 'city', photoSpots: [[-7, 22, 0], [7, 30, 0]] };
     },
   },
   zengarden: {
@@ -635,7 +636,7 @@ export const SCENES = {
       K.light('point', 0xffc890, K.v(16, 3), 0, 2.6, -1.5, { dist: 11 }); K.light('point', 0xffc890, K.v(9, 0), 0, 2.4, 2.4, { dist: 8 });
       K.floor([[-1, 2.6], [1.2, -1.2], [-3.6, -1.6], [3.8, -1.2], [0.4, 3.4], [3.6, 3.6]]);
       K.bounds = [-W / 2 + 0.4, W / 2 - 0.4, -D / 2 + 0.4, D / 2 - 0.5];
-      return { ...K, calm: true, pool: ['bottle', 'bottle', 'bottle', 'beermug', 'wineglass', 'cup', 'jar', 'jar', 'plate', 'bowl', 'lamp', 'vase', 'flowerpot', 'fishbowl', 'chair', 'stool', 'crate', 'mug'], start: { x: 0, z: 2.8 }, amb: 'beach', photoSpots: [[-1.4, -2.8, 0.3], [1.4, -2.8, -0.3]] };
+      return { ...K, calm: true, pool: ['bottle', 'bottle', 'bottle', 'beermug', 'wineglass', 'pillow', 'pillow', 'cup', 'jar', 'jar', 'plate', 'bowl', 'lamp', 'vase', 'flowerpot', 'fishbowl', 'chair', 'stool', 'crate', 'mug'], start: { x: 0, z: 2.8 }, amb: 'beach', photoSpots: [[-1.4, -2.8, 0.3], [1.4, -2.8, -0.3]] };
     },
   },
   museum: {
@@ -680,7 +681,7 @@ export const SCENES = {
       for (const z of [-4, 4]) K.light('point', 0xf0f4ff, K.v(10, 4), 0, 3.6, z, { dist: 14 });
       K.hemi(0xf0f4ff, 0x404448, K.v(0.55, 1));
       K.floor([[-3.5, 7.2], [3.5, 5.4], [-6.6, -6], [6.6, -6]]);
-      return { ...K, batch: 70, pool: ['bottle', 'bottle', 'bottle', 'bottle', 'jar', 'jar', 'jar', 'eggs', 'eggs', 'eggs', 'mug', 'cup', 'wineglass', 'beermug', 'microwave', 'speaker', 'flowerpot', 'plate', 'platestack', 'kettle', 'bowl'], start: { x: -6.6, z: 10.8 }, amb: 'store', photoSpots: [[-3.4, 8, 0], [3.4, 8, 0]] };
+      return { ...K, batch: 70, pool: ['bottle', 'bottle', 'bottle', 'bottle', 'jar', 'cardbox', 'cardbox', 'cardbox', 'teddy', 'jar', 'jar', 'eggs', 'eggs', 'eggs', 'mug', 'cup', 'wineglass', 'beermug', 'microwave', 'speaker', 'flowerpot', 'plate', 'platestack', 'kettle', 'bowl'], start: { x: -6.6, z: 10.8 }, amb: 'store', photoSpots: [[-3.4, 8, 0], [3.4, 8, 0]] };
     },
   },
   tinytown: {
@@ -755,7 +756,7 @@ export const SCENES = {
       K.obstacles.push([-8.9, -6.4, -8.3, -5.2], [6.6, 8.9, -7.9, -5]);
       K.table(-3, 6, 2, 1, 0.8, S.surface('wood', 1, 1), S.mat('metal', 0x555555)); K.table(3.4, -1, 1.6, 0.9, 0.8, S.surface('wood', 1, 1), S.mat('metal', 0x555555));
       K.floor([[-2.5, 3], [2.6, 2.5], [-8, 4], [8, 6], [0, 8], [-4, -3], [3.5, -3.5], [-1.4, 1.5]]);
-      return { ...K, press: { x: px, z: pz, w: pw, d: pd, plate, ram, top: 4.95 }, pool: ['gascan', 'tv', 'crt', 'crt', 'monitor', 'microwave', 'speaker', 'bottle', 'bottle', 'cinder', 'crate', 'crate', 'chair', 'jar', 'lamp', 'printer'], start: { x: 0, z: 7 }, amb: 'caryard', photoSpots: [] };
+      return { ...K, press: { x: px, z: pz, w: pw, d: pd, plate, ram, top: 4.95 }, pool: ['gascan', 'tv', 'crt', 'crt', 'monitor', 'microwave', 'cardbox', 'cardbox', 'papers', 'speaker', 'bottle', 'bottle', 'cinder', 'crate', 'crate', 'chair', 'jar', 'lamp', 'printer'], start: { x: 0, z: 7 }, amb: 'caryard', photoSpots: [] };
     },
   },
   glassworks: {
