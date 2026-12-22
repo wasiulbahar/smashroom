@@ -179,7 +179,7 @@ details.about p{margin:6px 0}
 #grabBtn{bottom:166px;width:74px;height:74px;font-size:13px;background:var(--teal);color:var(--ink)}
 #kickBtn{bottom:66px;right:130px;width:70px;height:70px;font-size:13px;background:var(--yellow);color:var(--ink)}
 #throwBtn{bottom:150px;right:128px;width:80px;height:80px;font-size:13px;background:#f08a2a;color:var(--ink)}
-.tbtn.sm{width:56px;height:56px;font-size:10px;background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);border-width:3px}#poundBtn{bottom:262px}#viewBtn{bottom:262px;right:90px;background:#d8d0e8}
+.tbtn.sm{width:56px;height:56px;font-size:10px;background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);border-width:3px}#poundBtn{bottom:262px}#crouchBtn{bottom:326px;background:#bfe3d0}#viewBtn{bottom:262px;right:90px;background:#d8d0e8}
 .tbtn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 #installBtn{margin-right:8px}
 #touchHint{position:absolute;left:16px;bottom:90px;color:var(--muted);font-size:12px;max-width:40vw}
@@ -220,6 +220,7 @@ details.about p{margin:6px 0}
   <button class="tbtn" id="grabBtn">Grab</button>
   <button class="tbtn hidden" id="throwBtn">Throw</button>
   <button class="tbtn sm" id="poundBtn">Pound</button>
+  <button class="tbtn sm" id="crouchBtn">Crouch</button>
   <button class="tbtn sm hidden" id="viewBtn">View</button>
   <button class="tbtn hidden" id="kickBtn">Kick</button>
   <button class="tbtn" id="smashBtn">Smash</button>
@@ -311,7 +312,7 @@ details.about p{margin:6px 0}
       </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn alt" id="achBtn">Achievements</button><button class="btn alt" id="tutBtn">Play the tutorial</button></div>
     <p class="keys" id="keysDesk">
-      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Click</kbd> swing · hold to wind up a heavy swing<br>
+      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Click</kbd> swing · hold to wind up a heavy swing · flick the mouse left, right, up or down as you click to swing that way · <kbd>Shift</kbd> run · <kbd>C</kbd> crouch<br>
       <kbd>E</kbd> or <kbd>Right-click</kbd> grab what's highlighted · <kbd>Click</kbd> hit with it · <kbd>E</kbd> throw · hold <kbd>Right-click</kbd> power throw · <kbd>Q</kbd> drop · <kbd>G</kbd> ground pound (three times on one spot breaks the floor) · <kbd>8</kbd> ramp · <kbd>9</kbd> trampoline · <kbd>E</kbd> near your pet: pet it, by the koi pond: feed them · <kbd>V</kbd> camera · <kbd>Esc</kbd> pause<br>
       Bare hands: <kbd>Click</kbd> punch · <kbd>F</kbd> slap · <kbd>Space</kbd> kick
     </p>
@@ -369,6 +370,6 @@ details.about p{margin:6px 0}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=30"></script>
+<script type="module" src="src/main.js?v=31"></script>
 </body>
 </html>

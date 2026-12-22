@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=30';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=30';
-import { SCENES } from './scenes.js?v=30';
-import { createItems, DEFS } from './items.js?v=30';
-import * as A from './audio.js?v=30';
-import { preloadItemModels } from './models.js?v=30';
-import { createClayFigure, preloadClayBody } from './clay.js?v=30';
-import { createReplay } from './replay.js?v=30';
-import { clayBody } from './clay.js?v=30';
+import { blobTex } from './props.js?v=31';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=31';
+import { SCENES } from './scenes.js?v=31';
+import { createItems, DEFS } from './items.js?v=31';
+import * as A from './audio.js?v=31';
+import { preloadItemModels } from './models.js?v=31';
+import { createClayFigure, preloadClayBody } from './clay.js?v=31';
+import { makeArms, swingPose, turn } from './arms.js?v=31';
+import { createReplay } from './replay.js?v=31';
+import { clayBody } from './clay.js?v=31';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -152,16 +153,11 @@ function buildWeapon(key) {
     add(B(0.4, 0.05, 0.08), 'plastic', 0x2a6ad8, b.y, b.x, b.z); add(B(0.38, 0.1, 0.06), 'fabric', 0xd8c080, b.y - 0.07, b.x, b.z - 0.01); g.userData.pose = 'broom'; }
   if (key === 'wrench') { add(B(0.05, 0.6, 0.03), 'metal', 0xc0392b, 0.3); add(B(0.15, 0.12, 0.04), 'metal', 0x8a9099, 0.64); add(B(0.05, 0.08, 0.04), 'metal', 0x8a9099, 0.73, -0.05); }
   if (key === 'hands') {
-    const skin = S.mat('clay', 0xe0ac8a), sleeve = S.mat('fabric', 0x2b2b3a);
-    const fist = side => { const f = new THREE.Group(), k = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), skin); k.scale.set(1, 0.85, 1.2); f.add(k);
-      const th = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), skin); th.position.set(-side * 0.045, -0.01, -0.02); f.add(th);
-      const sl = new THREE.Mesh(C(0.05, 0.06, 0.4), sleeve); sl.rotation.x = Math.PI / 2; sl.position.z = 0.24; f.add(sl); return f; };
-    const L = fist(-1), R = fist(1), palm = new THREE.Group(), leg = new THREE.Group();
-    palm.add(new THREE.Mesh(B(0.1, 0.17, 0.025), skin)); for (let i = 0; i < 4; i++) { const fg = new THREE.Mesh(B(0.02, 0.08, 0.022), skin); fg.position.set((i - 1.5) * 0.024, 0.12, 0); palm.add(fg); }
-    const ps = new THREE.Mesh(C(0.05, 0.06, 0.4), sleeve); ps.position.set(0, -0.28, 0.02); palm.add(ps);
-    const shin = new THREE.Mesh(C(0.07, 0.08, 0.7), S.mat('fabric', 0x2a4a7a)); shin.position.y = -0.35; leg.add(shin);
-    const shoe = new THREE.Mesh(B(0.12, 0.1, 0.28), S.mat('plastic', 0x1a1a1a)); shoe.position.set(0, -0.72, -0.07); leg.add(shoe);
-    palm.visible = leg.visible = false; g.add(L, R, palm, leg); g.userData = { L, R, palm, leg };
+    const leg = new THREE.Group(), L = (pts, m, y) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(...q)), 22), m); o.position.y = y; leg.add(o); return o; };
+    L([[0.055, 0], [0.062, 0.02], [0.068, 0.2], [0.085, 0.42], [0.08, 0.55], [0.1, 0.8]], S.mat('fabric', 0x2a4a7a), -0.68); // shin, calf, knee
+    const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.17, 6, 16).rotateX(Math.PI / 2), S.mat('plastic', 0x2a1e16)); boot.position.set(0, -0.7, -0.08); boot.scale.y = 0.9; leg.add(boot);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.026, 0.3), S.mat('plastic', 0x101012)); sole.position.set(0, -0.752, -0.075); leg.add(sole); L([[0.056, 0], [0.066, 0.02], [0.064, 0.09]], S.mat('plastic', 0x2a1e16), -0.72);
+    leg.visible = false; g.add(leg); g.userData = { leg };
   }
   g.traverse(m => { if (m.isMesh) m.castShadow = false; });
   return S.outline(g, key === 'hands' ? 1.04 : 1.08);
@@ -179,9 +175,14 @@ function startDisco() {
   const spots = [0xff3a8a, 0x3ad8ff, 0xffd03a, 0x8a4aff].map((col, i) => { const L = new THREE.SpotLight(col, S.realistic ? 120 : 45, 20, 0.45, 0.4, 1); L.userData.keep = true; L.position.copy(c); scene.add(L, L.target); return L; });
   disco = { ball, spots, c };
 }
-let disco = null;
+let disco = null, arms = null;
 function updateDisco(now) { if (!disco) return; disco.ball.rotation.y = now * 0.0006; disco.spots.forEach((L, i) => { const a = now * 0.0009 + i * Math.PI / 2; L.target.position.set(disco.c.x + Math.cos(a) * 3.5, 0, disco.c.z + Math.sin(a * 1.3) * 3.5); }); }
-function equip(key) { toolStop(); if (weaponMesh) pivot.remove(weaponMesh); opts.weapon = key; W = WEAPONS[key]; weaponMesh = buildWeapon(key); if (opts.goldSkin && goldOk()) goldify(weaponMesh); pivot.add(weaponMesh); }
+function equip(key) { toolStop(); if (weaponMesh) pivot.remove(weaponMesh); opts.weapon = key; W = WEAPONS[key]; weaponMesh = buildWeapon(key); if (opts.goldSkin && goldOk()) goldify(weaponMesh); pivot.add(weaponMesh);
+  if (!arms || arms.parent !== camera || arms.bare !== !!W.hands) { arms?.group.removeFromParent(); const o = OUTFITS[opts.outfit] || OUTFITS.classic; arms = makeArms(S, { bare: !!W.hands, sleeve: o === OUTFITS.classic ? 0x2f3550 : o[1] }); arms.parent = camera; arms.bare = !!W.hands; camera.add(arms.group); } }
+// where each hand holds on, in the weapon's own space: a height up the handle, or [point, direction, thickness]
+const GRIPS = { bat: { R: 0.185, L: 0.088, r: 0.018 }, goldbat: { R: 0.185, L: 0.088, r: 0.018 }, hammer: { R: 0.3, L: 0.07, r: 0.02, slide: 0.28 }, axe: { R: 0.32, L: 0.08, r: 0.023, slide: 0.24 }, crowbar: { R: 0.2, L: 0.09, r: 0.016 }, golf: { R: 0.165, L: 0.075, r: 0.016 }, katana: { R: 0.205, L: 0.075, r: 0.019 }, pan: { R: 0.15, r: 0.019 }, wrench: { R: 0.13, r: 0.025 },
+  wreck: { R: [[0, -0.03, -0.1], [0, 1, 0], 0.036] }, blower: { R: [[0, 0.11, 0.05], [0, 0.3, 1], 0.018], L: [[0, -0.01, -0.3], [0, 0, 1], 0.036] }, cannon: { R: [[0, -0.1, 0.12], [0, 1, 0], 0.024], L: [[0, 0, -0.26], [0, 0, 1], 0.078] }, grav: { R: [[0, -0.09, 0.06], [0, 1, 0], 0.024], L: [[0, -0.01, -0.14], [0, 0, 1], 0.055] },
+  paintball: { R: [[0.04, -0.1, 0], [0, 1, 0], 0.028], L: [[0, -0.02, -0.24], [0, 0, 1], 0.045] }, bowling: { R: [[0, 0, 0], [-0.3, 0.2, -1], 0.1] }, extinguisher: { R: [[0.04, 0.09, -0.04], [0, 0, 1], 0.017], L: [[0.04, -0.2, 0.02], [0, 1, 0], 0.068] }, broom: { R: [[0.26, -0.22, -0.3], [0.24, 0.28, 0.75], 0.016], L: [[0.19, -0.3, -0.52], [0.24, 0.28, 0.75], 0.016] } };
 
 // ---------- game state
 let state = 'menu', paused = false, timeLeft = SESSION, score = 0, smashed = 0, combo = 0, bestCombo = 0, comboTimer = 0, throws = 0;
@@ -362,6 +363,11 @@ const remaining = () => I.list.filter(i => !i.dead && !i.debris && i.def.hp !== 
 
 let atk = 'swing', side = 1, CW = W, atkCount = 0, swingHold = 0, chargeK = 0, heavyNow = false, recoil = 0, deafUntil = 0, lastStep = 0;
 const ATTACK = { punch: { speed: 0.22, reach: 1.6, power: 1, knock: 5, cone: 0.82 }, slap: { speed: 0.3, reach: 1.5, power: 1, knock: 3, cone: 0.72 }, kick: { speed: 0.45, reach: 1.9, power: 2, knock: 10, cone: 0.72 } };
+// the way you flick the view picks the swing; standing still, they alternate
+let swType = 'right', swFrom = null, bounce = 0, jolt = 0, joltT = 1, breathT = 0, grabT = 1, throwT = 1;
+const flick = { x: 0, y: 0, yaw: null, pitch: 0 }, bod = { vx: 0, vz: 0, lean: 0, dip: 0, dipV: 0, crouch: 0, effort: 0, air: false, run: 0 };
+const pickSwing = () => { const x = Math.abs(flick.x), y = Math.abs(flick.y); if (Math.max(x, y) > 0.045) return y > x ? (flick.y < 0 ? 'over' : 'up') : flick.x < 0 ? 'left' : 'right';
+  return W.heavy || opts.weapon === 'axe' ? (swType === 'over' ? 'right' : 'over') : swType === 'right' ? 'left' : 'right'; };
 const defaultAttack = () => W.hands ? (isTouch && ++atkCount % 3 === 0 ? 'slap' : 'punch') : 'swing';
 // anything you hold is a weapon: heavier things hit harder but swing slower, and breakable things break in your hand
 const heldStats = it => { const m = it.def.mass || 1, sz = it.def.size; return { name: nameOf(it.key), power: m >= 3 ? 2 : 1, reach: 1.7 + sz * 0.6, cone: 0.78, speed: Math.min(0.7, 0.26 + m * 0.05), knock: 5 + Math.min(m, 8) * 1.2, area: sz > 0.45, heavy: m >= 4 }; };
@@ -377,7 +383,8 @@ function startSwing(type = defaultAttack()) {
   if (held) { atk = 'held'; CW = heldStats(held); swingT = 0; hitDone = false; swingHold = 0; A.SFX.whoosh(CW.heavy); return; }
   if (W.tool) { atk = 'tool'; CW = W; swingT = 0; hitDone = true; swingHold = 0; useTool(); return; } // tools fire on the press; foam and broom keep going while held
   if (type !== 'swing' && !W.hands) type = 'swing';
-  atk = type; CW = type === 'swing' ? W : { ...W, ...ATTACK[type] }; if (type === 'punch') side = -side;
+  atk = type; CW = type === 'swing' ? W : { ...W, ...ATTACK[type] }; if (type === 'punch') fistSide = side = -side;
+  swFrom = { p: pivot.position.clone(), q: pivot.quaternion.clone() }; swType = pickSwing(); bounce = 0; bod.effort = Math.min(1, bod.effort + (W.heavy ? 0.13 : 0.075));
   swingT = 0; hitDone = false; swingHold = 0; A.SFX.whoosh(W.heavy || type === 'kick');
 }
 function doHit() {
@@ -400,7 +407,9 @@ function doHit() {
     v3.normalize(); if (v3.dot(fwd) > CW.cone - (dist < 1 ? 0.35 : 0) - (it.key === 'carbody' ? 0.4 : 0)) hits.push({ it, dist: it.key === 'carbody' ? dist + 1 : dist });
   }
   hits.sort((a, b) => a.dist - b.dist);
-  const dir = new THREE.Vector3(fwd.x, Math.max(fwd.y, 0) + 0.3, fwd.z).normalize();
+  const dir = new THREE.Vector3(fwd.x, Math.max(fwd.y, 0) + 0.3, fwd.z);
+  if (atk === 'swing' && !vr.on) { const sd = swType === 'right' ? -0.55 : swType === 'left' ? 0.55 : 0; dir.x += Math.cos(player.yaw) * sd; dir.z -= Math.sin(player.yaw) * sd; if (swType === 'over') dir.y = -0.25; if (swType === 'up') dir.y = 1.15; } // things go the way you swung
+  dir.normalize();
   for (const { it } of CW.area ? hits.slice(0, 4) : hits.slice(0, 1)) hitItem(it, dir);
   if (atk === 'held') heldImpact(hits.length > 0 || lampHit);
   for (const c of I.chunks) { const p = c.body.position; v3.set(p.x - origin.x, p.y - origin.y, p.z - origin.z);
@@ -437,7 +446,7 @@ function clayHit(res, dir) {
 // send something flying: heavy things barely move, and hitting it off-centre sets it spinning the way it really would
 function knock(it, dir, at) {
   const b = it.body, q = b.position, sz = Math.max(0.12, it.def.size), v = CW.knock * Math.min(1.35, 1 / Math.pow(Math.max(0.3, it.def.mass || 1), 0.38)), w = new THREE.Vector3(at.x - q.x, at.y - q.y, at.z - q.z).cross(dir).multiplyScalar(v * 1.6 / (sz * sz + 0.04)).clampLength(0, 16);
-  b.wakeUp(); it.born = 0; b.velocity.set(dir.x * v, dir.y * v * 0.5 + Math.min(2, v * 0.3), dir.z * v); b.angularVelocity.set(w.x + rand(-1.5, 1.5), w.y + rand(-1.5, 1.5), w.z + rand(-1.5, 1.5));
+  b.wakeUp(); it.born = 0; b.velocity.set(dir.x * v, dir.y * v * 0.5 + (dir.y < 0 ? 0 : Math.min(2, v * 0.3)), dir.z * v); b.angularVelocity.set(w.x + rand(-1.5, 1.5), w.y + rand(-1.5, 1.5), w.z + rand(-1.5, 1.5));
 }
 function hitItem(it, dir) {
   const rage = performance.now() < rageUntil, p = it.body.position, kind = it.def.kind;
@@ -458,7 +467,7 @@ function hitItem(it, dir) {
   }
   it.hp -= CW.power + (CW.bonus === kind ? 1 : 0) + (rage ? 1 : 0);
   if (CW.slice && atk === 'swing') { // the blade passes through: a clean cut along the swing plane
-    const fwd = camera.getWorldDirection(new THREE.Vector3()), cut = new THREE.Vector3(0, 1, 0).applyAxisAngle(fwd, rand(-0.8, 0.8));
+    const fwd = camera.getWorldDirection(new THREE.Vector3()), cut = new THREE.Vector3(0, 1, 0).applyAxisAngle(fwd, vr.on ? rand(-0.8, 0.8) : (swType === 'over' || swType === 'up' ? Math.PI / 2 : swType === 'left' ? -0.18 : 0.18) + rand(-0.12, 0.12)); // along the path the blade took
     recoil = 0.15; freeze(40); slashFx(); A.at(at, () => { A.SFX.metal(0.35, 2.2); A.SFX.whoosh(false); }); addStat('slices');
     return I.shatter(it, dir, 1.2, true, h ? h.point : new THREE.Vector3(p.x, p.y, p.z), false, cut);
   }
@@ -499,6 +508,7 @@ function grab(it) {
   if (!it || held) return;
   setHighlight(null); held = it; it.held = true; it.thrown = false;
   it.body.type = CANNON.Body.KINEMATIC; it.body.velocity.setZero(); it.body.angularVelocity.setZero(); it.body.wakeUp();
+  const bx = new THREE.Box3().setFromObject(it.mesh), b = bx.getSize(new THREE.Vector3()); it.hy = (bx.max.y + bx.min.y) / 2 - it.body.position.y; it.hw = Math.max(0.02, Math.min(b.x, b.z) / 2); it.hh = b.y / 2; it.two = Math.max(b.x, b.y, b.z) > 0.36 || (it.def.mass || 1) > 3; grabT = 0;
   A.SFX.grab(); emit('grab');
 }
 function throwHeld(power) {
@@ -508,7 +518,7 @@ function throwHeld(power) {
   const speed = (8 + power * 14) / Math.sqrt(Math.max(1, it.def.mass / 1.5));
   it.body.velocity.set(fwd.x * speed, fwd.y * speed + 1.5 + power * 1.5, fwd.z * speed);
   it.body.angularVelocity.set(rand(-8, 8), rand(-8, 8), rand(-8, 8));
-  it.held = false; it.thrown = true; it.born = 0; throws++;
+  it.held = false; it.thrown = true; it.born = 0; throws++; throwT = 0; bod.effort = Math.min(1, bod.effort + 0.05);
   A.SFX.throw(); shake = Math.max(shake, 0.05 + power * 0.08); emit('throw');
   setTimeout(() => { it.thrown = false; }, 4000);
 }
@@ -523,10 +533,12 @@ function updateHeld(dt) {
   const dist = 0.8 + held.def.size * 0.6;
   const k = atk === 'held' && swingT >= 0 ? Math.sin(Math.min(1, swingT) * Math.PI) : 0; // swinging it: out, across and back
   v4.copy(cam).addScaledVector(fwd, dist + 0.35 * k).addScaledVector(right, 0.22 - 0.55 * k).add({ x: 0, y: -0.18 + 0.12 * k, z: 0 });
-  v4.y = Math.max(v4.y, 0.25);
+  if (charging) { const c = Math.min(1, chargeT / 0.8); v4.addScaledVector(fwd, -0.22 * c).addScaledVector(right, 0.12 * c).y += 0.2 * c; } // drawn back over the shoulder
+  v4.y = Math.max(v4.y, Math.max(0.12, held.hh || 0));
+  if (grabT < 0.13) { held.body.velocity.set(0, 0, 0); return; } // the hand has to get there first
   const b = held.body.position, f = 14 + 30 * k;
   held.body.velocity.set((v4.x - b.x) * f, (v4.y - b.y) * f, (v4.z - b.z) * f);
-  held.body.quaternion.setFromEuler(0, player.yaw + 1.2 * k, -0.8 * k);
+  held.body.quaternion.setFromEuler(0, player.yaw + 1.2 * k, -0.8 * k); if (charging) held.body.quaternion.setFromEuler(0.5 * Math.min(1, chargeT / 0.8), player.yaw, 0, 'YXZ');
 }
 
 
@@ -2386,6 +2398,7 @@ async function startSession() {
   Object.assign(player, { x: room.start.x, z: room.start.z, yaw: 0, pitch: -0.18 });
   timeLeft = room.zen ? Infinity : opts.gm === 'targets' ? 90 : opts.gm === 'classic' ? SESSION : Infinity; document.body.classList.toggle('zen', !!room.zen);
   score = 0; smashed = 0; combo = 0; bestCombo = 0; rageMeter = 0; rageUntil = 0; byKind = {}; restocking = false; throws = 0;
+  keys.KeyC = false; bod.effort = 0;
   elapsed = 0; figureDowned = false; targetsHit = 0; kick = 0; goldenAt = performance.now() + 8000;
   if (opts.gm === 'attack') { I.batch(room.pool, room.slots, 8); I.pyramid(room.slots); }
   if (opts.gm === 'targets') for (let i = 0; i < 4; i++) spawnTarget();
@@ -2590,6 +2603,7 @@ tl.addEventListener('pointerdown', e => {
   if (id === 'throwBtn') { if (held) { charging = true; chargeT = 0; } return; } // hold to throw harder
   if (id === 'kickBtn') { startSwing('kick'); return; }
   if (id === 'poundBtn') { groundPound(); return; }
+  if (id === 'crouchBtn') { keys.KeyC = !keys.KeyC; return; }
   if (id === 'viewBtn') { toggleView(); return; }
   if (e.clientX < innerWidth * 0.45 && joyId === null) { joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.classList.remove('hidden'); }
   else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
@@ -2613,8 +2627,9 @@ function updatePlayer(dt) {
   if (keys.KeyW || keys.ArrowUp) mz -= 1; if (keys.KeyS || keys.ArrowDown) mz += 1;
   if (keys.KeyA || keys.ArrowLeft) mx -= 1; if (keys.KeyD || keys.ArrowRight) mx += 1;
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-  const s = Math.sin(player.yaw), c = Math.cos(player.yaw), sp = (keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.92 ? 5 : 3.6) * dt; // push the stick all the way to run
-  player.x += (mx * c + mz * s) * sp; player.z += (-mx * s + mz * c) * sp;
+  const s = Math.sin(player.yaw), c = Math.cos(player.yaw), sp = (keys.ShiftLeft || Math.hypot(joy.x, joy.y) > 0.92 ? 5 : 3.6) * (1 - 0.5 * bod.crouch); // push the stick all the way to run
+  const grip = 1 - Math.exp(-13 * dt); bod.vx += ((mx * c + mz * s) * sp - bod.vx) * grip; bod.vz += ((-mx * s + mz * c) * sp - bod.vz) * grip; // a moment to get going, a moment to stop
+  player.x += bod.vx * dt; player.z += bod.vz * dt; bod.run += ((len > 0.1 && sp > 4 ? 1 : 0) - bod.run) * Math.min(1, dt * 5);
   stayInside();
   const R = 0.3;
   if (floorY > -0.5) for (const [x1, x2, z1, z2] of room.obstacles) {
@@ -2628,7 +2643,7 @@ function updatePlayer(dt) {
     const wx = mx * c + mz * s, wz = -mx * s + mz * c, nudge = (b, m) => { const dx = b.position.x - player.x, dz = b.position.z - player.z, d = Math.hypot(dx, dz); if (d > 0.36 || b.position.y > 0.45 + floorY || dx * wx + dz * wz < 0) return false; const k = 1.9 / Math.max(1, m); b.wakeUp(); b.velocity.x += (wx * 1.1 + dx) * k * 0.5; b.velocity.z += (wz * 1.1 + dz) * k * 0.5; b.velocity.y += 0.25 * k; b.angularVelocity.x += wz * 3 * k; b.angularVelocity.z -= wx * 3 * k; return true; };
     for (const q of I.chunks) if (nudge(q.body, 1) && Math.random() < 0.05) onClink(q.kind, 0.18, q.body.position);
     for (const q of I.list) if (!q.fixed && !q.held && !q.dead && q.def.mass < 6) nudge(q.body, q.def.mass);
-    player.bob += dt * 9;
+    player.bob += dt * (9 + 2.6 * bod.run - 2.5 * bod.crouch);
     const ph = Math.floor(player.bob / Math.PI);
     if (ph !== lastStep) { lastStep = ph; // a footstep; crunch if there's broken glass or china underfoot
       const crunch = I.chunks.some(c => (c.kind === 'glass' || c.kind === 'ceramic') && c.body.position.y < 0.2 && Math.hypot(c.body.position.x - player.x, c.body.position.z - player.z) < 0.45);
@@ -2636,31 +2651,66 @@ function updatePlayer(dt) {
   }
 }
 const STEP = { classic: 'stone', abandoned: 'stone', haunted: 'wood', office: 'carpet', kitchen: 'stone', caryard: 'stone', studio: 'wood' };
+const sway = { x: 0, y: 0 }, IDLE = { p: new THREE.Vector3(), q: turn([0.27, 0.95, -0.05], [-0.25, 0, -1]) }, IDLEQ = [IDLE.q, turn([-0.06, 0.93, -0.3], [-0.25, 0, -1])], POSE = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, TWIST = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), wob = new THREE.Quaternion(), wobE = new THREE.Euler();
+const jab = k => k < 0.45 ? Math.sin(k / 0.45 * Math.PI / 2) : Math.cos((k - 0.45) / 0.55 * Math.PI / 2);
+let fistSide = 1;
+const breathe = () => Math.sin(breathT) * (0.004 + 0.011 * bod.effort);
 function poseHands() {
-  const { L, R, palm, leg } = weaponMesh.userData, t = swingT < 0 ? 0 : swingT, b = Math.sin(player.bob) * 0.012;
-  const jab = k => k < 0.45 ? Math.sin(k / 0.45 * Math.PI / 2) : Math.cos((k - 0.45) / 0.55 * Math.PI / 2);
+  const { leg } = weaponMesh.userData, j = swingT >= 0 && atk === 'kick' ? jab(swingT) : 0;
   pivot.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.scale.setScalar(1);
-  const nx = camera.aspect < 1 ? 0.13 : 0.24, low = held ? 0.3 : 0;
-  L.position.set(-nx, -0.27 + b - low, -0.48); R.position.set(nx, -0.27 - b - low, -0.48); R.visible = true; palm.visible = false; leg.visible = false;
-  if (swingT < 0) return;
-  const j = jab(t);
-  if (atk === 'punch') { const F = side < 0 ? L : R; F.position.set(side * (nx - 0.2 * j), -0.27 + 0.12 * j, -0.48 - 0.42 * j); }
-  if (atk === 'slap') { R.visible = false; palm.visible = true; palm.position.set(0.42 - 0.75 * j, -0.12 + 0.04 * j, -0.55 - 0.15 * j); palm.rotation.set(0, -0.5 + 0.9 * j, 0.25); }
-  if (atk === 'kick') { leg.visible = true; leg.position.set(0.1, -0.55 + 0.3 * j, 0.25); leg.rotation.set(1.25 * j, 0, 0); }
+  leg.visible = j > 0; leg.position.set(0.1, -0.62 + 0.34 * j, 0.2 - 0.12 * j); leg.rotation.set(1.3 * j, 0, 0);
 }
-const sway = { x: 0, y: 0 };
 function poseWeapon() {
   if (W.tool) return poseTool();
-  const t = swingT < 0 || atk === 'held' ? 0 : swingT, ease = k => 1 - Math.pow(1 - k, 3);
-  let rx = 0.15, rz = -0.3, px = 0, pz = 0;
-  if (t > 0 && t < 0.18) { const k = ease(t / 0.18); rx = 0.15 + 0.45 * k; rz = -0.3 + 0.2 * k; }
-  else if (t >= 0.18 && t < 0.42) { const k = Math.pow((t - 0.18) / 0.24, 2); rx = 0.6 - 2.6 * k; rz = -0.1 + 1.2 * k; px = -0.25 * k; pz = -0.12 * k; }
-  else if (t >= 0.42) { const k = ease((t - 0.42) / 0.58); rx = -2 + 2.15 * k; rz = 1.1 - 1.4 * k; px = -0.25 * (1 - k); pz = -0.12 * (1 - k); }
-  const b = Math.sin(player.bob) * 0.015, lower = held ? 0.35 : 0;
-  if (swingHold > 0.12 && !hitDone) { const k = Math.min(1, (swingHold - 0.12) / 0.55); rx += 0.3 * k + rand(-1, 1) * 0.015 * k; rz -= 0.15 * k; }
-  rx += recoil * 0.85; pz += recoil * 0.06;
-  const dy = Math.max(-0.2, Math.min(0.2, player.yaw - (sway.yaw ?? player.yaw))), dp = Math.max(-0.2, Math.min(0.2, player.pitch - (sway.pitch ?? player.pitch))), hv = W.heavy ? 1.5 : 1; sway.yaw = player.yaw; sway.pitch = player.pitch; sway.x = sway.x * 0.86 + dy * 0.5 * hv; sway.y = sway.y * 0.86 - dp * 0.4 * hv; rz += sway.x; rx += sway.y; px += sway.x * 0.12;
-  pivot.scale.setScalar(camera.aspect < 1 ? 0.7 : 1); pivot.rotation.set(rx, 0, rz); pivot.position.set((camera.aspect < 1 ? 0.05 : Math.min(0.45, camera.aspect * 0.3)) + px, -0.6 + b + Math.abs(b) - lower, -0.7 + pz);
+  const tall = camera.aspect < 1, on = swingT >= 0 && atk === 'swing' && swFrom;
+  IDLE.q = IDLEQ[+tall]; IDLE.p.set(tall ? 0.09 : Math.min(0.4, camera.aspect * 0.21), -0.49, -0.6);
+  if (on) { swingPose(swType, Math.min(1, swingT), swFrom, IDLE, bounce, POSE); if (tall) POSE.p.x *= 0.5; } else { POSE.p.copy(IDLE.p); POSE.q.copy(IDLE.q); }
+  if (swingHold > 0.12 && !hitDone) { const k = Math.min(1, (swingHold - 0.12) / 0.55); POSE.p.z += 0.07 * k; POSE.p.x += (swType === 'left' ? -0.04 : 0.04) * k; POSE.p.y += 0.03 * k + rand(-1, 1) * 0.003 * k; } // coiled up, muscles shaking
+  const w = Math.sin(player.bob) * (0.013 + 0.012 * bod.run), hv = W.heavy ? 1.5 : 1, calm = on ? 0.3 : 1;
+  const dy = Math.max(-0.2, Math.min(0.2, player.yaw - (sway.yaw ?? player.yaw))), dp = Math.max(-0.2, Math.min(0.2, player.pitch - (sway.pitch ?? player.pitch))); sway.yaw = player.yaw; sway.pitch = player.pitch; sway.x = sway.x * 0.86 + dy * 0.5 * hv; sway.y = sway.y * 0.86 - dp * 0.4 * hv;
+  const J = jolt * Math.exp(-11 * joltT) * Math.sin(joltT * 62 + 0.6); // the shock runs back up the handle
+  wob.setFromEuler(wobE.set(sway.y * calm + J * 0.2 + breathe() * calm, sway.x * 0.4 * calm, sway.x * calm + J * 0.13 + w * 0.8 * calm));
+  pivot.scale.setScalar(tall ? 0.7 : 1); pivot.quaternion.copy(wob).multiply(POSE.q); if (opts.weapon === 'pan') pivot.quaternion.multiply(TWIST);
+  low += ((held || throwT < 0.3 ? 1 : 0) - low) * 0.22; // tucked away while your hands are full
+  pivot.position.copy(POSE.p); pivot.position.x += sway.x * 0.12 + w * calm; pivot.position.y += (Math.abs(w) * 0.8 + breathe()) * calm - bod.dip * 0.35 - low * 0.75; pivot.position.z += Math.abs(J) * 0.05;
+}
+let low = 0;
+const hc = new THREE.Vector3(), ha = new THREE.Vector3(), hb = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+// put both hands where they should be: on the handle, on what you carry, or up in a guard
+function updateArms(dt) {
+  if (!arms) return; arms.group.visible = pivot.visible && state === 'play'; if (!arms.group.visible) return;
+  const b = Math.sin(player.bob) * (0.014 + 0.016 * bod.run), br = breathe(), t = swingT < 0 ? 0 : swingT, j = swingT >= 0 && W.hands && !held ? jab(t) : 0, nx = camera.aspect < 1 ? 0.13 : 0.24;
+  const rest = side => { // hanging loose at your side, swinging a little as you walk
+    const s = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, t) * Math.PI) : 0; hc.set(side * (0.31 + 0.05 * s), -0.36 + br - bod.dip * 0.3 + side * b * 0.6 + 0.06 * s, -0.5 + side * b + 0.08 * s); arms.hold(side, hc, ha.set(side * -0.35, 0.75, -0.55), 0.034, 'rest', dt); };
+  if (held && !held.dead) {
+    camera.updateMatrixWorld(); hc.set(held.body.position.x, held.body.position.y + (held.hy || 0), held.body.position.z); camera.worldToLocal(hc); const w = Math.min(0.32, held.hw), c = hb.copy(hc);
+    const key = 'h' + held.body.id; if (grabT < 0.13) c.z = Math.max(c.z, -1.05); // reach out towards it
+    if (held.two) for (const side of [-1, 1]) arms.hold(side, hc.copy(c).add(ha.set(side * (w - 0.1), -0.03, 0.02)), ha.set(side * -0.12, 1, -0.35), 0.1, key, dt);
+    else { arms.hold(1, hc.copy(c).add(ha.set(w > 0.09 ? w - 0.09 : 0, 0, 0)), ha.set(-0.1, 1, -0.2), Math.max(0.014, Math.min(0.09, w)), key, dt); rest(-1); }
+    return;
+  }
+  if (throwT < 0.3) { const k = Math.min(1, throwT / 0.1); for (const side of [-1, 1]) if (side > 0 || arms.arms[0].key[0] === 'h' || arms.arms[0].key === 'thrown') arms.hold(side, hc.set(side * 0.16, -0.16 - throwT * 0.5, -0.5 - 0.25 * k), ha.set(side * -0.2, 1, -0.5), 0.14, 'thrown', dt * 1.6); else rest(side); return; } // arms carry on after it leaves
+  if (W.hands) {
+    for (const side of [-1, 1]) { const me = atk === 'punch' && fistSide === side;
+      if (side > 0 && atk === 'slap' && j > 0) { hc.set(0.42 - 0.72 * j, -0.12 + 0.05 * j, -0.5 - 0.14 * j); arms.hold(1, hc, ha.set(-0.5 + 0.5 * j, 0.5, 0.75), 0.16, 'slap', dt * 3, hb.set(0.35, -1, 0.35)); continue; }
+      const k = me ? j : 0; hc.set(side * (nx - 0.03 - 0.16 * k), -0.2 + 0.13 * k + br + side * b * 0.7 - bod.dip * 0.3, -0.42 - 0.34 * k + (j && !me ? 0.05 * j : 0)); // guard up; the punching fist turns palm-down as it lands
+      arms.hold(side, hc, ha.set(-side * (0.35 + 0.9 * k), 0.9 * (1 - k) + 0.05, -0.35 * (1 - k)), 0.009, 'fist', dt, hb.set(side * 0.18, -0.45 * (1 - k) - 0.1, 1)); }
+    return;
+  }
+  const g = GRIPS[opts.weapon]; if (!g) { rest(-1); rest(1); return; } pivot.updateMatrix();
+  for (const side of [-1, 1]) { const q = side > 0 ? g.R : g.L; if (q == null || (side > 0 && !weaponMesh.visible)) { rest(side); continue; }
+    if (Array.isArray(q)) { arms.hold(side, hc.set(...q[0]).applyMatrix4(pivot.matrix), ha.set(...q[1]).applyQuaternion(pivot.quaternion), q[2] * pivot.scale.x, opts.weapon, dt); continue; }
+    let y = q; if (side > 0 && g.slide && swingT >= 0 && atk === 'swing') y += g.slide * (t < 0.18 ? t / 0.18 : t < 0.4 ? 1 - Math.pow((t - 0.18) / 0.22, 1.5) * 1.35 : t < 0.62 ? -0.35 : -0.35 * (1 - (t - 0.62) / 0.38)); // heavy heads: the top hand chokes up to lift, then slides down into the blow
+    arms.hold(side, hc.set(0, y, 0).applyMatrix4(pivot.matrix), ha.copy(UP).applyQuaternion(pivot.quaternion), g.r * pivot.scale.x, opts.weapon, dt); }
+}
+// your own weight: footfalls, leaning into a strafe, knees bending when you land, crouching, getting out of breath
+function updateBody(dt) {
+  if (flick.yaw != null) { const k = Math.pow(0.0006, dt); flick.x = flick.x * k + (player.yaw - flick.yaw); flick.y = flick.y * k + (player.pitch - flick.pitch); } flick.yaw = player.yaw; flick.pitch = player.pitch;
+  joltT += dt; grabT += dt; throwT += dt; bod.crouch += ((keys.KeyC && !driving ? 1 : 0) - bod.crouch) * Math.min(1, dt * 9);
+  const side = bod.vx * Math.cos(player.yaw) - bod.vz * Math.sin(player.yaw); bod.lean += (-side * 0.0055 - bod.lean) * Math.min(1, dt * 7);
+  const air = jumpY() > 0.02 || poundY() > 0.02; if (bod.air && !air) bod.dipV += 1.7; bod.air = air; bod.dipV += (-190 * bod.dip - 17 * bod.dipV) * dt; bod.dip += bod.dipV * dt;
+  bod.effort = Math.max(0, bod.effort - dt * 0.045 + (bod.run > 0.5 ? dt * 0.075 : 0)); if (bod.effort > 1) bod.effort = 1;
+  const was = Math.sin(breathT); breathT += dt * (1.5 + 4.2 * bod.effort); const is = Math.sin(breathT); if (bod.effort > 0.5 && !room.zen) { if (was < 0 && is >= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, true); if (was > 0 && is <= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, false); }
 }
 
 let last = performance.now(), orbit = 0, fpsT = 0, fpsN = 0;
@@ -2679,7 +2729,7 @@ function frame(now) {
     if (swingT >= 0) {
       // holding the button pauses a weapon swing at the top to wind up a heavy hit
       if (atk === 'swing' && !W.hands && !hitDone && swingT >= 0.16 && mouseHeld && swingHold < 0.75) swingHold += rdt; else swingT += dt / CW.speed;
-      if (!hitDone && swingT >= 0.4) { hitDone = true; doHit(); } if (swingT >= 1) { swingT = -1; swingHold = 0; }
+      if (!hitDone && swingT >= 0.4) { hitDone = true; recoil = 0; doHit(); if (recoil > 0) { bounce = recoil; jolt = recoil * (heavyNow ? 1.3 : 1) * (swType === 'left' ? -1 : 1); joltT = 0; } } if (swingT >= 1) { swingT = -1; swingHold = 0; }
     }
     recoil *= Math.pow(0.0008, rdt);
     for (const it of I.list) { // damaged screens flicker, then dim
@@ -2688,7 +2738,7 @@ function frame(now) {
     smokeT += rdt; if (smokeT > 0.22) { smokeT = 0;
       for (const it of I.list) if (it.smoking && !it.dead) puff(it.body.position, 0x55555a, 1, 0.3, 0.7, 0.35);
       smokers = smokers.filter(k => { puff(k.p, 0x4a4a50, 1, 0.35, 0.8, 0.4); return now < k.until; }); }
-    W.hands ? poseHands() : poseWeapon();
+    updateBody(rdt); W.hands ? poseHands() : poseWeapon();
     const fu = figure && figure.update(dt);
     if (fu) banner(fu === 'boss' ? 'Boss sculpture!' : 'New sculpture');
     if (!tut && now > goldenAt) { goldenAt = now + rand(14000, 22000); makeGolden(); }
@@ -2723,8 +2773,10 @@ function frame(now) {
     if (boomLight && boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity * Math.pow(0.002, rdt) - 1);
   }
   if (state === 'play') {
-    if (!vr.on) { camera.position.set(player.x, 1.65 + floorY + Math.sin(player.bob * 2) * 0.02 + poundY() + jumpY(), player.z);
-    camera.rotation.set(player.pitch + (save.set.shake ? kick : 0), player.yaw, 0); } pivot.visible = !driving && !vr.on;
+    if (!vr.on) { const m = save.set.shake ? 1 : 0, run = 1 + 0.7 * bod.run, sd = Math.sin(player.bob) * 0.013 * run * m, sw = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, swingT) * Math.PI) * m * (W.heavy ? 1.6 : 1) : 0; // the whole body goes into a swing
+      camera.position.set(player.x + Math.cos(player.yaw) * sd, 1.65 - 0.68 * bod.crouch - bod.dip * m + floorY + (Math.sin(player.bob * 2) * 0.02 * run + breathe() * 0.6) * (m || 0.5) + poundY() + jumpY(), player.z - Math.sin(player.yaw) * sd);
+      camera.rotation.set(player.pitch + (kick + (swType === 'over' ? -0.014 : swType === 'up' ? 0.014 : 0) * sw) * m, player.yaw + (swType === 'right' ? 0.012 : swType === 'left' ? -0.012 : 0) * sw, (bod.lean + Math.sin(player.bob) * 0.003 * run + (swType === 'right' ? 0.014 : swType === 'left' ? -0.014 : 0) * sw) * m);
+      const fov = save.set.fov + 4.5 * bod.run * m; if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); } } pivot.visible = !driving && !vr.on;
     if (driving) cockpitCamera();
     kick *= Math.pow(0.0005, rdt);
   } else if (!vr.on) {
@@ -2754,12 +2806,12 @@ function frame(now) {
     $('hint').textContent = hint;
     const wind = swingHold > 0.12 && !hitDone;
     $('charge').style.opacity = charging || wind ? 1 : 0; $('chargeFill').style.width = Math.min(100, (wind ? (swingHold - 0.12) / 0.55 : chargeT / 0.8) * 100) + '%';
-    $('grabBtn').textContent = grav ? 'Drop' : held ? 'Drop' : driving ? 'Exit' : 'Grab'; $('throwBtn').classList.toggle('hidden', !held); $('viewBtn').classList.toggle('hidden', !room.open); $('poundBtn').classList.toggle('hidden', !!driving);
+    $('grabBtn').textContent = grav ? 'Drop' : held ? 'Drop' : driving ? 'Exit' : 'Grab'; $('throwBtn').classList.toggle('hidden', !held); $('viewBtn').classList.toggle('hidden', !room.open); $('poundBtn').classList.toggle('hidden', !!driving); $('crouchBtn').classList.toggle('hidden', !!driving);
   }
   showAch(now);
   A.listener(camera.getWorldPosition(v4), camera.getWorldDirection(v2)); A.setMuffle(state === 'play' && (now < slowUntil || now < deafUntil));
   const rc = viewCamera(rdt);
-  if (state === 'play') drawMinimap(now);
+  updateArms(rdt); if (state === 'play') drawMinimap(now);
   if (vr.on) renderer.render(scene, camera); else S.render(scene, rc, t);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); if (camera) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } if (tpCam) { tpCam.aspect = innerWidth / innerHeight; tpCam.updateProjectionMatrix(); } S?.resize(innerWidth, innerHeight); });

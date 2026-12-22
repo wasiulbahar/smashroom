@@ -65,6 +65,7 @@ A rage room in your browser. Two minutes, one room, everything breaks.
 - **Bigger rooms.** Every room is larger, with more tables, shelves and things to break. The car yard has two cars.
 - **Apartment.** A whole flat with a TV wall, fridge, glass coffee table, windows that crack before they fall out, and a bathroom mirror. Smash into the walls and you may hit a water pipe.
 - **Unlocks from achievements.** Fire axe ("Bring the house down"), Golden bat ("Mission ace") and Blackout mode, any room in the dark with a flashlight ("Lights out").
+- **You have a body.** Real arms and gloved hands grip every weapon, swings go the way you flick, hard things jolt back up the handle, and you sway, lean, crouch and run out of breath.
 - **Sledgehammer** knocks things into bigger chunks and punches wider holes in walls.
 - **Settings and tutorial.** Mouse speed, invert look, field of view and screen shake in the lobby and pause menu. A short tutorial runs the first time you play.
 - **Real breaking.** Objects split into pieces of themselves, smaller near the hit, keeping their shape and texture. Tougher things show damage first: cracks where you hit, broken flickering screens, smoke.
@@ -79,6 +80,8 @@ A rage room in your browser. Two minutes, one room, everything breaks.
 |---|---|---|
 | Move / look | WASD + mouse | Left thumb / right thumb |
 | Swing or punch | Click, or hold to wind up a heavy swing | Smash |
+| Choose the swing | Flick the mouse left, right, up or down as you click | Swipe the view as you tap Smash |
+| Crouch | Hold C | Crouch |
 | Grab | E or right-click | Grab |
 | Hit with what you hold | Click | Smash |
 | Throw | E, or hold right-click for a power throw | Throw |

@@ -116,6 +116,10 @@ const SYN = {
     tn(t, kind === 'electronics' ? 120 : 200, 0.14, 0.7 * i, 'sine', B(), 55); nz(t, 0.1, 'bandpass', kind === 'glass' ? 3200 : 900, 1, 0.5 * i);
     if (kind === 'electronics') for (const f of [420, 690, 1100]) tn(t, f, 0.25, 0.03 * i, 'square'); },
   whoosh(heavy) { if (!ac) return; nz(now(), heavy ? 0.35 : 0.22, 'bandpass', 250, 1.4, 0.35, B(), heavy ? 900 : 1700); },
+  breath(i = 1, inhale) { if (!ac) return; const t = now(), len = (inhale ? 0.55 : 0.75) * rand(0.93, 1.07), at = inhale ? 0.35 : 0.15, hold = inhale ? 0.6 : 0.3, src = ac.createBufferSource(), lp = ac.createBiquadFilter(), out = ac.createGain(), k = 0.2 * i * (inhale ? 0.6 : 1); // air through the fixed resonances of a throat and mouth
+    src.buffer = noiseBuf; src.loop = true; lp.frequency.value = 7000; out.gain.value = 0; out.gain.setValueCurveAtTime(Float32Array.from({ length: 48 }, (_, n) => { const x = n / 47; return k * (x < at ? Math.sin(x / at * Math.PI / 2) ** 1.5 : x < hold ? 1 : Math.max(0, Math.cos((x - hold) / (1 - hold) * Math.PI / 2)) ** 1.7); }), t, len);
+    for (const [f, q, g] of inhale ? [[500, 2, 0.5], [1500, 3, 0.6], [2600, 4, 0.5], [3700, 4, 0.25]] : [[700, 2.5, 1], [1200, 4, 0.6], [2500, 5, 0.3], [3500, 5, 0.15]]) { const b = ac.createBiquadFilter(), a = ac.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.value = f * rand(0.96, 1.04); a.gain.value = g; src.connect(b).connect(a).connect(lp); }
+    lp.connect(out).connect(B()); src.start(t, rand(0, 0.8)); src.stop(t + len + 0.02); },
   throw() { if (!ac) return; nz(now(), 0.3, 'bandpass', 400, 1.2, 0.3, B(), 2400); },
   grab() { if (!ac) return; const t = now(); tn(t, 300, 0.08, 0.15, 'triangle'); tn(t + 0.05, 450, 0.08, 0.12, 'triangle'); },
   clink(kind, i = 1) { if (!ac) return; const t = now();
