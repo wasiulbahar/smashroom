@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=36';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=36';
-import { planTour } from './tour.js?v=36';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=36';
-import { buildGear, SCENES } from './scenes.js?v=36';
-import { dentMesh, createItems, DEFS } from './items.js?v=36';
-import * as A from './audio.js?v=36';
-import { preloadItemModels, loading } from './models.js?v=36';
-import { createClayFigure, preloadClayBody } from './clay.js?v=36';
-import { makeArms, swingPose, turn } from './arms.js?v=36';
-import { createReplay } from './replay.js?v=36';
-import { clayBody } from './clay.js?v=36';
+import { blobTex } from './props.js?v=37';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=37';
+import { planTour } from './tour.js?v=37';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=37';
+import { buildGear, SCENES } from './scenes.js?v=37';
+import { dentMesh, createItems, DEFS } from './items.js?v=37';
+import * as A from './audio.js?v=37';
+import { preloadItemModels, loading } from './models.js?v=37';
+import { createClayFigure, preloadClayBody } from './clay.js?v=37';
+import { makeArms, swingPose, turn } from './arms.js?v=37';
+import { createReplay } from './replay.js?v=37';
+import { clayBody } from './clay.js?v=37';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -2639,6 +2639,7 @@ function shiftClocks(dt) { // timed events run on game time: a pause shouldn't e
   if (E.d.B?.until) E.d.B.until += dt; }
 function setPaused(p) {
   if (state !== 'play') return; if (p && !paused) pausedAt = performance.now(); if (!p && paused && pausedAt) shiftClocks(performance.now() - pausedAt); paused = p; mouseHeld = false; charging = false;
+  joyId = lookId = null; joy.x = joy.y = 0; $('joy').classList.add('hidden'); $('knob').style.transform = ''; // the menu swallows the finger lifting off
   $('pause').classList.toggle('hidden', !p); p ? A.suspend() : A.resume();
 }
 function toLobby() {
@@ -2788,6 +2789,7 @@ async function rotateScreen() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); turned(true); }
   catch (_) { if (document.fullscreenElement) document.exitFullscreen(); toast('Turn your phone sideways, with its rotation lock off'); }
 }
+$('pauseBtn').onclick = () => setPaused(true);
 $('rotBtn').onclick = $('rotLobby').onclick = rotateScreen;
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) turned(false); }); // left with the back gesture
 const tl = $('touch');
@@ -2800,7 +2802,7 @@ tl.addEventListener('pointerdown', e => {
   if (id === 'poundBtn') { groundPound(); return; }
   if (id === 'crouchBtn') { keys.KeyC = !keys.KeyC; if (keys.KeyC && !save.ducked) { save.ducked = true; persist(); toast('Down low: easier to hit things on the floor. Tap Stand to get up'); } return; }
   if (id === 'viewBtn') { toggleView(); return; }
-  if (id === 'rotBtn') return; // turns on click: going full screen needs a finished tap
+  if (id === 'rotBtn' || id === 'pauseBtn') return; // these act on click: going full screen needs a finished tap
   if (e.clientX < innerWidth * 0.45 && joyId === null) { joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.classList.remove('hidden'); }
   else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
 });

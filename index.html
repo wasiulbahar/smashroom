@@ -202,7 +202,9 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 .rot{display:none}#rotBtn{top:14px;right:auto;left:130px;background:var(--teal)}
 @media (pointer:coarse) and (orientation:portrait){.rot{display:inline-block}}
 @media (max-width:420px){#tl .val,#tr .val{font-size:22px}#tr{padding-left:10px;padding-right:10px}}
-@media (pointer:coarse) and (orientation:landscape){.turned .rot{display:inline-block}#rotBtn{top:auto;bottom:10px;left:14px}}
+@media (pointer:coarse) and (orientation:landscape){.turned .rot{display:inline-block}#rotBtn{top:auto;bottom:10px;left:78px}}
+@media (max-height:500px){#pause .panel{display:flex;flex-direction:column}#pause h1{order:-2}#pause .row{order:-1;margin:0 0 12px}}
+#pauseBtn{right:auto;left:10px;bottom:10px;background:#d8d0e8}
 </style>
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -211,20 +213,20 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=36">
-<link rel="modulepreload" href="src/props.js?v=36">
-<link rel="modulepreload" href="src/career.js?v=36">
-<link rel="modulepreload" href="src/tour.js?v=36">
-<link rel="modulepreload" href="src/style.js?v=36">
-<link rel="modulepreload" href="src/scenes.js?v=36">
-<link rel="modulepreload" href="src/items.js?v=36">
-<link rel="modulepreload" href="src/audio.js?v=36">
-<link rel="modulepreload" href="src/models.js?v=36">
-<link rel="modulepreload" href="src/clay.js?v=36">
-<link rel="modulepreload" href="src/arms.js?v=36">
-<link rel="modulepreload" href="src/replay.js?v=36">
-<link rel="modulepreload" href="src/city.js?v=36">
-<link rel="modulepreload" href="src/surfaces.js?v=36">
+<link rel="modulepreload" href="src/main.js?v=37">
+<link rel="modulepreload" href="src/props.js?v=37">
+<link rel="modulepreload" href="src/career.js?v=37">
+<link rel="modulepreload" href="src/tour.js?v=37">
+<link rel="modulepreload" href="src/style.js?v=37">
+<link rel="modulepreload" href="src/scenes.js?v=37">
+<link rel="modulepreload" href="src/items.js?v=37">
+<link rel="modulepreload" href="src/audio.js?v=37">
+<link rel="modulepreload" href="src/models.js?v=37">
+<link rel="modulepreload" href="src/clay.js?v=37">
+<link rel="modulepreload" href="src/arms.js?v=37">
+<link rel="modulepreload" href="src/replay.js?v=37">
+<link rel="modulepreload" href="src/city.js?v=37">
+<link rel="modulepreload" href="src/surfaces.js?v=37">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -261,6 +263,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   <button class="tbtn hidden" id="kickBtn">Kick</button>
   <button class="tbtn" id="smashBtn">Smash</button>
   <button class="tbtn sm rot" id="rotBtn">Rotate</button>
+  <button class="tbtn sm" id="pauseBtn">Pause</button>
 </div>
 <div id="tut" class="hidden"><div class="lbl" id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Press T to skip the tutorial</button></div>
 
@@ -343,7 +346,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
         <label>Ambience <input type="range" class="vol" data-v="amb" min="0" max="100"></label>
       </div>
     <div class="vols sets">
-        <label>Mouse speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
+        <label>Look speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
@@ -363,7 +366,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   <div class="panel" style="text-align:center">
     <h1 style="font-size:48px">Paused</h1>
     <div class="vols sets">
-        <label>Mouse speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
+        <label>Look speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
@@ -423,6 +426,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=36"></script>
+<script type="module" src="src/main.js?v=37"></script>
 </body>
 </html>
