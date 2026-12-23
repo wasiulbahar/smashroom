@@ -1,12 +1,12 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=34';
+import { canvasTex } from './style.js?v=35';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=34';
-import { loadModel, fitInto } from './models.js?v=34';
-import { sky, generate } from './surfaces.js?v=34';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=34';
+import { buildCity } from './city.js?v=35';
+import { loadModel, fitInto } from './models.js?v=35';
+import { sky, generate } from './surfaces.js?v=35';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=35';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -953,10 +953,10 @@ export function buildGear(S, racked, title) {
   K.box(0.34, 0.05, 1.5, wood, W / 2 - 0.75, 0.46, 0.7, { outline: true }); for (const z of [0.1, 1.3]) K.box(0.3, 0.44, 0.05, steel, W / 2 - 0.75, 0.22, z);
   K.decal(sign([['EYES AND HANDS', 52, 110], ['COVERED', 78, 200], ['beyond this door', 34, 270]], '#e0a818', '#17131c', 512, 320), 0.86, 0.54, W / 2 - 0.5, 1.75, zf + 0.012); K.decal(spray(title.toUpperCase(), '#ff4f9a', Math.min(110, 1300 / title.length)), 1.7, 0.36, 0, H - 0.17, zf + 0.012);
   // the rack: a board with hooks, each weapon centred on its own peg
-  const wx = -W / 2, n = racked.length, gap = n > 1 ? Math.min(0.5, 2.4 / (n - 1)) : 0; K.box(0.04, 1.5, Math.max(1.1, n * gap + 0.35), wood, wx + 0.02, 1.45, -0.2, { outline: true });
-  const pegs = racked.map((mesh, i) => { const g = new THREE.Group(), box = new THREE.Box3().setFromObject(mesh); if (box.max.z - box.min.z > (box.max.y - box.min.y) * 1.2) { mesh.rotation.x = Math.PI / 2; box.setFromObject(mesh); } /* guns stand barrel up */ const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), k = Math.min(1, 1.15 / size.y); mesh.position.sub(c); g.add(mesh); g.scale.setScalar(k); g.rotation.y = size.z > size.x * 1.4 ? 0 : Math.PI / 2; g.position.set(wx + 0.06 + Math.min(size.x, size.z) * k / 2 + 0.03, 1.45, -0.2 + ((n - 1) / 2 - i) * gap); scene.add(g); g.userData.home = g.position.clone();
-    for (const s of [-1, 1]) K.box(0.09, 0.014, 0.014, steel, wx + 0.08, 1.45 + s * Math.min(0.42, size.y * k * 0.3), g.position.z); return g; });
+  const wx = -W / 2, n = Math.min(6, racked.length), gap = n > 1 ? Math.min(0.5, 2.4 / (n - 1)) : 0; K.box(0.04, 1.5, Math.max(1.1, n * gap + 0.35), wood, wx + 0.02, 1.45, -0.2, { outline: true });
+  const pegs = racked.map((mesh, i) => { if (!mesh) { mesh = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.4, 0.02), black), f = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.38), new THREE.MeshBasicMaterial({ map: sign([['BARE', 70, 120], ['HANDS', 70, 200]], '#e0a818', '#17131c', 256, 304) })); f.position.z = 0.012; mesh.add(b, f); } /* no weapon: a sign on a peg */ const g = new THREE.Group(), box = new THREE.Box3().setFromObject(mesh); if (box.max.z - box.min.z > (box.max.y - box.min.y) * 1.2) { mesh.rotation.x = Math.PI / 2; box.setFromObject(mesh); } /* guns stand barrel up */ const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), k = Math.min(1, 1.15 / size.y); mesh.position.sub(c); g.add(mesh); g.scale.setScalar(k); g.rotation.y = size.z > size.x * 1.4 ? 0 : Math.PI / 2; g.position.set(wx + 0.06 + Math.min(size.x, size.z) * k / 2 + 0.03, 1.45, -0.2 + ((n - 1) / 2 - i) * gap); scene.add(g); g.userData.home = g.position.clone();
+    if (i < n) for (const s of [-1, 1]) K.box(0.09, 0.014, 0.014, steel, wx + 0.08, 1.45 + s * Math.min(0.42, size.y * k * 0.3), g.position.z); return g; });
   for (const [x, z] of [[0.3, 0.9], [-0.4, -1.1]]) K.bulb(x, 2.35, z, 0xffe0b8, K.v(9, 4), { cage: true, cord: 0.3, dist: 8 });
   const lamp = K.light('spot', 0xfff2dc, K.v(16, 14), -0.5, 2.7, -0.2, { target: [wx, 1.35, -0.2], angle: 0.75, pen: 0.6, dist: 7, shadow: true }), day = K.light('spot', 0xffeed0, 0, 0, 1.9, zf + 0.06, { target: [0, 0.2, 1.5], angle: 0.9, pen: 0.7, dist: 9 }); K.hemi(0xe8e6ee, 0x4a4440, K.v(3, 0.9));
-  return { scene, door, day, dayMax: K.v(60, 30), lamp, pegs, size: [W, H, D], doorH: DH, zf };
+  return { scene, door, day, dayMax: K.v(60, 30), lamp, pegs, gap, size: [W, H, D], doorH: DH, zf };
 }

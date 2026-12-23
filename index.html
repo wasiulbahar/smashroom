@@ -155,7 +155,7 @@ body.rage #vig{opacity:1;animation:pulse .5s ease-in-out infinite alternate}
 #missionBar{height:6px;background:rgba(255,255,255,.12);border-radius:4px;margin-top:5px;overflow:hidden}
 #missionFill{height:100%;width:100%;background:var(--teal)}
 #mission.done{border-color:var(--teal)}#mission.fail{border-color:var(--pink);opacity:.7}
-#tut{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:rgba(20,13,31,.88);border:3px solid var(--yellow);border-radius:12px;padding:10px 18px;text-align:center;font-family:Rubik,sans-serif;max-width:92vw;pointer-events:auto}
+#tut{position:fixed;z-index:13;left:50%;bottom:58px;transform:translateX(-50%);background:rgba(20,13,31,.88);border:3px solid var(--yellow);border-radius:12px;padding:10px 18px;text-align:center;font-family:Rubik,sans-serif;max-width:92vw;pointer-events:auto}
 #tut .lbl{font-family:Bungee,Impact,sans-serif;font-size:11px;color:var(--yellow)}
 #tutText{font-size:18px;font-weight:600;margin:4px 0}
 #tutSkip{font-size:12px;color:var(--muted);cursor:pointer;background:none;border:none;font-family:inherit;text-decoration:underline}
@@ -188,7 +188,16 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 #cineLbl{color:var(--teal);font-weight:600;font-size:15px}#cineBig{font-family:Bungee,Impact,sans-serif;font-size:clamp(30px,6vw,58px);line-height:1.05;color:var(--yellow)}#cineSub{font-size:clamp(15px,2.2vw,20px);line-height:1.4;margin-top:6px}
 #cineHint{position:absolute;left:6vw;right:6vw;text-align:right;bottom:2.6vh;z-index:1;font-size:14px;color:var(--muted)}
 #careerBtn{display:block;width:100%;margin-top:18px;border-color:var(--yellow)}#jobList{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.score-row.goal{grid-template-columns:24px 1fr}
-#touchHint{position:absolute;left:16px;bottom:90px;color:var(--muted);font-size:12px;max-width:40vw}
+/* nothing in the round's display may sit on top of anything else */
+#hud.hidden~#tut{display:none}body:has(#tut:not(.hidden)) :is(#jobs,#intro){display:none}
+#combo{top:114px}#minimap:not(.hidden)~#combo{right:176px}#hud:has(#heat:not(.hidden)) #jobs{top:166px}
+@media (max-width:700px) and (min-height:501px){#mission,#boss{top:112px;max-width:none;width:calc(100vw - 28px);min-width:0;box-sizing:border-box}#alert{top:206px;width:52vw}#hud:has(#heat:not(.hidden)) :is(#mission,#boss){top:164px}#hud:has(#heat:not(.hidden)) #alert{top:256px}
+#hud:has(:is(#mission,#boss,#alert):not(.hidden)) #jobs{display:none}#toast{top:112px}#hud:has(#minimap:not(.hidden)) #mission{top:164px;left:14px;transform:none;width:calc(100vw - 192px)}}
+@media (pointer:coarse){#tut{bottom:auto;top:104px;width:min(420px,calc(100vw - 28px));box-sizing:border-box}#tutSkip{font-size:15px;font-weight:600;color:var(--ink);background:var(--yellow);border:3px solid var(--ink);border-radius:10px;padding:10px 20px;min-height:44px;margin-top:6px;text-decoration:none}
+#intro{top:104px;padding:10px 14px}#introName{font-size:17px}#introText{font-size:14px}#hud:has(#intro:not(.hidden,.fade)) #jobs{display:none}#jobs{font-size:12px}#hud #combo{top:calc(50% + 50px);left:14px;right:auto;font-size:22px}}
+@media (pointer:coarse) and (max-height:500px){#tut,#intro{top:12px;width:min(420px,calc(100vw - 300px))}#mission{max-width:none;min-width:0;width:calc(100vw - 420px)}#rage{width:24vw;bottom:10px}#jobs{top:96px}#alert{top:106px;width:30vw}
+#minimap{width:92px;height:92px;top:12px;right:138px}#hud:has(#minimap:not(.hidden)) #mission{left:142px;transform:none;width:calc(100vw - 390px)}#hud:has(#heat:not(.hidden)) #jobs{top:156px}
+#smashBtn{bottom:16px}#grabBtn{bottom:124px}#throwBtn{bottom:148px;right:126px}#poundBtn{bottom:14px;right:128px}#crouchBtn{bottom:78px;right:128px}#viewBtn{bottom:14px;right:192px}#kickBtn{bottom:76px;right:192px}#toast{top:auto;bottom:80px}#hud #combo{top:auto;bottom:38px;left:50%;transform:translateX(-50%);white-space:nowrap}}
 </style>
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -197,20 +206,20 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=34">
-<link rel="modulepreload" href="src/props.js?v=34">
-<link rel="modulepreload" href="src/career.js?v=34">
-<link rel="modulepreload" href="src/tour.js?v=34">
-<link rel="modulepreload" href="src/style.js?v=34">
-<link rel="modulepreload" href="src/scenes.js?v=34">
-<link rel="modulepreload" href="src/items.js?v=34">
-<link rel="modulepreload" href="src/audio.js?v=34">
-<link rel="modulepreload" href="src/models.js?v=34">
-<link rel="modulepreload" href="src/clay.js?v=34">
-<link rel="modulepreload" href="src/arms.js?v=34">
-<link rel="modulepreload" href="src/replay.js?v=34">
-<link rel="modulepreload" href="src/city.js?v=34">
-<link rel="modulepreload" href="src/surfaces.js?v=34">
+<link rel="modulepreload" href="src/main.js?v=35">
+<link rel="modulepreload" href="src/props.js?v=35">
+<link rel="modulepreload" href="src/career.js?v=35">
+<link rel="modulepreload" href="src/tour.js?v=35">
+<link rel="modulepreload" href="src/style.js?v=35">
+<link rel="modulepreload" href="src/scenes.js?v=35">
+<link rel="modulepreload" href="src/items.js?v=35">
+<link rel="modulepreload" href="src/audio.js?v=35">
+<link rel="modulepreload" href="src/models.js?v=35">
+<link rel="modulepreload" href="src/clay.js?v=35">
+<link rel="modulepreload" href="src/arms.js?v=35">
+<link rel="modulepreload" href="src/replay.js?v=35">
+<link rel="modulepreload" href="src/city.js?v=35">
+<link rel="modulepreload" href="src/surfaces.js?v=35">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -232,7 +241,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   <div id="boss" class="hidden"><span id="bossName"></span><div><div id="bossFill"></div></div></div>
   <div id="announce"></div>
   <div id="mission" class="hidden"><div class="lbl">Mission</div><div id="missionText"></div><div id="missionBar"><div id="missionFill"></div></div></div>
-  <div id="tut" class="hidden"><div class="lbl" id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Skip tutorial (T)</button></div>
 </div>
 <div id="cine" class="hidden"><div id="cineCap"><div id="cineLbl"></div><div id="cineBig"></div><div id="cineSub"></div></div><div id="cineHint"></div></div>
 <div id="ach"></div>
@@ -240,15 +248,15 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 
 <div id="touch" class="hidden">
   <div id="joy" class="hidden"><div id="knob"></div></div>
-  <div id="touchHint">Left side: move · Right side: look</div>
   <button class="tbtn" id="grabBtn">Grab</button>
   <button class="tbtn hidden" id="throwBtn">Throw</button>
   <button class="tbtn sm" id="poundBtn">Pound</button>
-  <button class="tbtn sm" id="crouchBtn">Crouch</button>
+  <button class="tbtn sm" id="crouchBtn">Duck</button>
   <button class="tbtn sm hidden" id="viewBtn">View</button>
   <button class="tbtn hidden" id="kickBtn">Kick</button>
   <button class="tbtn" id="smashBtn">Smash</button>
 </div>
+<div id="tut" class="hidden"><div class="lbl" id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Press T to skip the tutorial</button></div>
 
 <div id="modeScreen" class="overlay hidden">
   <div class="panel">
@@ -290,8 +298,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
     <div class="grid" id="gmodes"></div>
     <h2>Pick a room</h2>
     <div class="grid" id="scenes"></div>
-    <h2>Pick your weapon</h2>
-    <div class="grid" id="weapons"></div>
+    <details class="extras" id="weaponBox" style="margin-top:18px"><summary id="weaponLbl">Pick your weapon</summary><div class="grid" id="weapons" style="margin-top:10px"></div></details>
     <h2>Smash a photo</h2>
     <div class="photo">
       <button class="btn alt" id="photoBtn">Add a photo</button>
@@ -338,7 +345,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
       </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn alt" id="achBtn">Achievements</button><button class="btn alt" id="tutBtn">Play the tutorial</button></div>
     <p class="keys" id="keysDesk">
-      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Click</kbd> swing · hold to wind up a heavy swing · flick the mouse left, right, up or down as you click to swing that way · <kbd>Shift</kbd> run · <kbd>C</kbd> crouch<br>
+      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Click</kbd> swing · hold to wind up a heavy swing · flick the mouse left, right, up or down as you click to swing that way · <kbd>Shift</kbd> run · <kbd>C</kbd> duck down, to hit things on the floor<br>
       <kbd>E</kbd> or <kbd>Right-click</kbd> grab what's highlighted · <kbd>Click</kbd> hit with it · <kbd>E</kbd> throw · hold <kbd>Right-click</kbd> power throw · <kbd>Q</kbd> drop · <kbd>G</kbd> ground pound (three times on one spot breaks the floor) · <kbd>8</kbd> ramp · <kbd>9</kbd> trampoline · <kbd>E</kbd> near your pet: pet it, by the koi pond: feed them · <kbd>V</kbd> camera · <kbd>Esc</kbd> pause<br>
       Bare hands: <kbd>Click</kbd> punch · <kbd>F</kbd> slap · <kbd>Space</kbd> kick
     </p>
@@ -410,6 +417,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=34"></script>
+<script type="module" src="src/main.js?v=35"></script>
 </body>
 </html>
