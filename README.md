@@ -7,7 +7,10 @@ A rage room in your browser. Two minutes, one room, everything breaks.
 ## What's in it
 
 - **Two looks.** *Stylized* (bright cartoon, runs on almost anything) or *Realistic* (real textures and models, see-through glass, soft shadows, dust and glow, light that bounces round the room, solid pieces with raw broken edges, rolling fireballs and swinging lamps; needs more PC power, quality drops automatically if it lags).
-- **Twenty rooms, plus an open city.** Classic rage room, abandoned building, haunted house, corporate office, kitchen, apartment, car yard (smash whole cars), a clay studio and a Downtown city street, plus two calm rooms: a sunny greenhouse and a beach shack at sunset.
+- **Twenty-two rooms, plus an open city.** Classic rage room, abandoned building, haunted house, corporate office, kitchen, apartment, car yard (smash whole cars), a clay studio and a Downtown city street, plus two calm rooms: a sunny greenhouse and a beach shack at sunset.
+- **Career.** Ten paid jobs with their own clients, briefs and rules (use this weapon, spare that teddy, work in the dark). Every job has three goals worth a star each. Spend the pay on upgrades that only count on jobs, and open two new rooms: a night warehouse and a penthouse forty floors up.
+- **An entrance.** Before a round you pull your gloves tight, drop your visor, take a weapon off the rack and walk out as the roller door goes up. Click to hurry it, Space to skip.
+- **A finish.** When time runs out the world slows down for one last hit, the camera swings round to watch it land, and then you walk through the wreckage as your numbers come up. Both can be turned off with the Cinematics setting.
 - **Clay figure.** A life-size clay statue of a human body that you punch, slap and kick with bare hands. Every hit leaves a dent, slaps turn its head, it sways and groans, arms, legs and head break off at the joints, and every third figure is a tougher gold boss.
 - **Four modes.** Classic (2 minutes), Zen (no timer, calm music), Time attack (clear the room as fast as you can) and Target practice (throw things at targets on the walls).
 - **Things that react.** Gas cans explode and set off chain reactions, golden items are worth 10× for a few seconds, and cup pyramids topple.

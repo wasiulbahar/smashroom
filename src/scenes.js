@@ -1,12 +1,12 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=32';
+import { canvasTex } from './style.js?v=33';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=32';
-import { loadModel, fitInto } from './models.js?v=32';
-import { sky, generate } from './surfaces.js?v=32';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=32';
+import { buildCity } from './city.js?v=33';
+import { loadModel, fitInto } from './models.js?v=33';
+import { sky, generate } from './surfaces.js?v=33';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=33';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -837,6 +837,79 @@ export const SCENES = {
       return { ...K, bowling: true, lanes, rack, restock: () => lanes.forEach(rack), pool: ['bottle', 'bottle', 'beermug', 'cup', 'wineglass', 'mug', 'jar', 'plate', 'speaker', 'lamp'], start: { x: 0, z: 8.5 }, amb: 'bowling', photoSpots: [[-5, 1, 0.5], [5, 1, -0.5]] };
     },
   },
+  warehouse: {
+    name: 'Night warehouse', desc: 'Pallets of boxes, tall racks and a parked forklift. Opens after the career job "Dead stock".', exposure: 1, env: 0.5, job: 'stock',
+    trim: 'works',
+    build(ctx) {
+      const { scene, S } = ctx, K = kit(ctx);
+      K.room(15, 19, 5, 'concreteFloor', K.v('blockWall', 'steel'), K.v('steel', 'steel'), { wallTint: K.v(0xa8b0b4, 0x54607a), ceilTint: K.v(0x70767c, 0x3a4258), oz: 2.5 });
+      scene.background = new THREE.Color(K.v(0x0c0e12, 0x1a1c2e)); scene.fog = new THREE.Fog(K.v(0x0c0e12, 0x1a1c2e), 14, 32);
+      const orange = S.mat('paint', 0xd8641a), blue = S.mat('paint', 0x2a4a7a), board = S.surface('wood', 1, 1), black = S.mat('plastic', 0x1a1a1e), yellow = S.mat('paint', 0xe0a818), steel = S.mat('metal', 0x8a9098);
+      for (const x of [-3.6, 0, 3.6]) K.shelf(x, -6.4, 3.1, 0.7, [0.5, 1.2, 1.9], board, blue, 'x');
+      for (const z of [-2.6, 1.4, 5.4]) K.shelf(-6.9, z, 3.4, 0.7, [0.5, 1.2, 1.9], board, orange, 'z');
+      for (const z of [-0.6, 3.6]) K.shelf(6.9, z, 3.4, 0.7, [0.5, 1.2, 1.9], board, orange, 'z');
+      // pallets stacked with boxes, and a packing bench
+      for (const [x, z] of [[-3, -2.8], [2.6, -3], [-3.4, 3.4], [3.2, 5.6]]) {
+        for (const d of [-0.5, 0, 0.5]) K.box(0.1, 0.1, 1.2, board, x + d, 0.05, z); K.box(1.2, 0.04, 1.2, board, x, 0.12, z, { outline: true }); K.obstacles.push([x - 0.6, x + 0.6, z - 0.6, z + 0.6]);
+        for (const [dx, dz] of [[-0.27, -0.27], [0.27, -0.27], [-0.27, 0.27], [0.27, 0.27]]) K.item('cardbox', x + dx, 0.15, z + dz, rand(-0.06, 0.06)); K.item('cardbox', x + rand(-0.1, 0.1), 0.6, z + rand(-0.1, 0.1), rand(-0.5, 0.5));
+      }
+      K.table(0.4, 2.2, 2.4, 0.9, 0.9, board, blue); K.table(-1.2, 8.4, 2.2, 0.9, 0.9, board, blue);
+      // the forklift: too heavy to wreck, but good cover
+      const fx = 5, fz = -4.6; K.obstacles.push([fx - 0.65, fx + 0.65, fz - 1.1, fz + 1.7]);
+      K.box(1.1, 0.55, 1.7, yellow, fx, 0.55, fz, { outline: true }); K.box(1.1, 0.5, 0.45, black, fx, 1.05, fz - 0.62, { outline: true }); K.box(0.5, 0.12, 0.5, black, fx, 0.9, fz, { outline: false });
+      for (const s of [-1, 1]) { for (const z of [-0.55, 0.6]) K.cyl(0.26, 0.2, black, fx + s * 0.55, 0.26, fz + z, { rz: Math.PI / 2, phys: false });
+        K.box(0.05, 1.2, 0.05, black, fx + s * 0.5, 1.5, fz + 0.5, { phys: false }); K.box(0.05, 1.05, 0.05, black, fx + s * 0.5, 1.6, fz - 0.6, { phys: false }); K.box(0.09, 2.3, 0.1, steel, fx + s * 0.3, 1.2, fz + 0.95, { phys: false, outline: true }); K.box(0.12, 0.04, 1, steel, fx + s * 0.28, 0.12, fz + 1.5, { outline: true }); }
+      K.box(1.15, 0.05, 1.25, black, fx, 2.12, fz - 0.05, { phys: false, outline: true });
+      // a loading door in the back wall, bay numbers, floor lines
+      K.box(3.4, 0.16, 0.12, yellow, 5, 3.3, -6.92, { phys: false }); K.plane(3, 3.2, S.surface('corrug', 2, 2, 0xb8c0c8), 5, 1.6, -6.97); K.hung.push([5, -7, 3.6, 1.7, 3.4]);
+      K.decal(spray('BAY 9', '#f4f1e8', 150), 2.6, 0.8, -5.4, 3.6, -6.98); K.decal(sign([['UNIT 9', 90, 150], ['DEAD STOCK', 60, 240], ['write-off, do not ship', 34, 310]], '#d8a818', '#17131c'), 2, 1.5, -7.48, 3.5, 8.6, Math.PI / 2);
+      const line = new THREE.MeshBasicMaterial({ color: K.v(0x8a6a18, 0xe0a818) }); for (const x of [-1.5, 1.6]) K.plane(0.1, 15, line, x, 0.006, 2, 0, -Math.PI / 2);
+      for (const [x, z] of [[-3.4, -2.6], [3.4, -2.6], [0, 1.6], [-3.4, 6], [3.4, 6]]) K.bulb(x, 3.7, z, 0xdfeaff, K.v(20, 6), { cage: true, cord: 1, r: 0.09, dist: 12 });
+      K.light('spot', 0xe8f0ff, K.v(90, 26), 0, 4.8, 2.5, { target: [0, 0, -2], angle: 1.1, pen: 0.8, shadow: true }); K.hemi(0xdfe8ff, 0x3a3630, K.v(0.4, 0.9));
+      K.floor([[-1.4, -4.2], [1.2, -4.6], [-5, 7.8], [5.4, 8.6], [1.8, 9.6], [-3.4, 0.6], [4.4, 1.6], [2.4, 0]]); K.dust(320, K.bounds, 4.5);
+      return { ...K, batch: 40, pool: ['cardbox', 'cardbox', 'cardbox', 'cardbox', 'papers', 'crate', 'crate', 'bottle', 'jar', 'vase', 'platestack', 'teddy', 'crt', 'microwave', 'printer', 'speaker', 'lamp', 'cinder', 'gascan', 'stool', 'clock', 'phone', 'mug'], start: { x: 0, z: 7 }, photoSpots: [[-1.6, -4.8, 0.2], [1.8, -4.8, -0.2]] };
+    },
+  },
+  penthouse: {
+    name: 'Penthouse', desc: 'Forty floors up: a glass wall over the city, a grand piano, a wine wall. Opens after the last career job.', exposure: 1, env: 0.55, job: 'top',
+    trim: 'home',
+    build(ctx) {
+      const { scene, S } = ctx, K = kit(ctx);
+      K.room(15, 17, 3.6, K.v('marble', 'tiles'), K.v('paint', 'plaster'), K.v('paint', 'plaster'), { t: 1.6, floorTint: K.v(0x8a8078, 0xd8cfe4), wallTint: K.v(0x4a5a5c, 0x6a7ca0), ceilTint: K.v(0xeae6de, undefined), oz: 2 });
+      scene.background = new THREE.Color(K.v(0x0a0c14, 0x1a1a34)); scene.fog = new THREE.Fog(K.v(0x0a0c14, 0x1a1a34), 16, 34);
+      const walnut = S.surface('wood', 1, 1), dark = S.mat('wood', 0x2a1c14), brass = S.mat('metal', 0xc8a040), lacquer = S.mat('paint', 0x0c0c10), cream = S.mat('fabric', 0xb8ac98), wine = S.mat('fabric', 0x6a2430), marble = S.surface('marble', 1, 1), white = S.mat('plastic', 0xf0f0ea);
+      // the glass wall: the city far below, seven tall panes you can put a bat through
+      const city = canvasTex(2048, 448, (g, w, h) => { const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#080a18'); sky.addColorStop(0.55, '#1c2140'); sky.addColorStop(1, '#5a3a4a'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+        for (const [n, lo, hi, col, a] of [[60, 0.4, 0.8, '#1b2040', 0.45], [44, 0.3, 0.66, '#11152a', 0.75], [30, 0.15, 0.46, '#080a14', 1]]) for (let i = 0; i < n; i++) { const bw = rand(26, 80), bh = h * rand(lo, hi), x = rand(-20, w), y = h - bh; g.fillStyle = col; g.fillRect(x, y, bw, bh);
+          for (let yy = y + 6; yy < h - 4; yy += 9) for (let xx = x + 4; xx < x + bw - 6; xx += 8) if (Math.random() < 0.3) { g.fillStyle = `rgba(${Math.random() < 0.7 ? '255,206,130' : '190,220,255'},${a * rand(0.4, 1)})`; g.fillRect(xx, yy, 3, 4); } if (Math.random() < 0.15) { g.fillStyle = '#ff3a3a'; g.fillRect(x + bw / 2, y - 5, 3, 3); } } });
+      K.plane(15, 3.3, new THREE.MeshBasicMaterial({ map: city, color: new THREE.Color().setScalar(K.v(2.6, 1)) }), 0, 1.72, -6.49); K.hung.push([0, -6.5, 15, 1.7, 3.4]);
+      for (let i = 0; i < 7; i++) K.fixed('window', -6.3 + i * 2.1, 1.75, -6.36, 0, { w: 2, h: 3.1 });
+      for (let i = 0; i <= 7; i++) K.box(0.07, 3.4, 0.09, lacquer, -7.35 + i * 2.1, 1.7, -6.38, { phys: false });
+      // sitting area on a rug: two sofas, a glass table, a big TV on the side wall
+      K.plane(5, 3.6, S.realistic ? new THREE.MeshStandardMaterial({ map: rug(5, 3.6, '#5a4a50', '#b89a5a', '#2a2430'), roughness: 1 }) : S.mat('fabric', 0x4a3a5a), 0, 0.006, -2.4, 0, -Math.PI / 2);
+      const sofa = (x, z, w, mat, back) => { K.soft('sofa', [K.box(w, 0.4, 0.9, mat, x, 0.22, z, { outline: true }), K.box(w, 0.46, 0.2, mat, x, 0.62, z + back * 0.4, { outline: true }), ...[-1, 1].map(s => K.box(0.18, 0.58, 0.9, mat, x + s * (w / 2 + 0.09), 0.29, z, { outline: true }))], [x - w / 2 - 0.2, x + w / 2 + 0.2, z - 0.5, z + 0.5], 11); for (const s of [-0.35, 0.35]) K.item('pillow', x + s * w, 0.5, z - back * 0.05, rand(-0.4, 0.4)); };
+      sofa(0, -0.8, 2.6, cream, 1); sofa(0, -4.3, 2.6, wine, -1); K.fixed('coffeetable', 0, 0.21, -2.5, 0);
+      // the piano: lid, keys, three legs. It counts as furniture, so it can be brought down
+      const px = -4.6, pz = -3.6, piano = [K.box(1.5, 0.3, 1.9, lacquer, px, 0.85, pz, { outline: true }), K.box(1.5, 0.05, 1.7, lacquer, px, 1.05, pz - 0.1, { outline: true }), K.box(1.3, 0.05, 0.2, white, px, 0.98, pz + 0.98, { outline: true }), ...[[-0.62, 0.8], [0.62, 0.8], [0, -0.8]].map(([a, b]) => K.box(0.12, 0.7, 0.12, lacquer, px + a, 0.35, pz + b))];
+      K.obstacles.push([px - 0.8, px + 0.8, pz - 1, pz + 1.15]); const pf = { name: 'piano', parts: piano, obstacle: K.obstacles[K.obstacles.length - 1], hp: 9, maxHp: 9, dead: false }; piano.forEach(m => { m.userData.furn = pf; }); K.furniture.push(pf); K.item('stool', px, 0, pz + 1.6, 0); K.item('vase', px - 0.3, 1.09, pz - 0.4);
+      // bar and wine wall
+      K.table(5.6, -2.2, 0.8, 3.2, 1.06, marble, dark, { solid: true }); K.shelf(7.15, -2.2, 3.6, 0.4, [0.9, 1.4, 1.9, 2.4], walnut, dark, 'z');
+      for (const z of [-3.2, -2.2, -1.2]) K.item('stool', 4.7, 0, z, 0);
+      // dining table, sideboard, busts on plinths, mirror, paintings
+      K.table(-3.2, 5, 3.2, 1.2, 0.77, walnut, dark); for (const x of [-4.2, -3.2, -2.2]) for (const s of [-1, 1]) K.item('chair', x, 0, 5 + s * 0.95, s > 0 ? Math.PI : 0);
+      K.table(3.4, 6.2, 2.4, 0.6, 0.86, walnut, dark); K.shelf(-7.15, 1.6, 3, 0.4, [0.8, 1.4, 2], walnut, brass, 'z');
+      for (const [x, z] of [[2.6, 2.2], [-6.4, -5.4], [6.5, 1.6]]) { K.box(0.5, 1, 0.5, marble, x, 0.5, z, { outline: true }); K.obstacles.push([x - 0.3, x + 0.3, z - 0.3, z + 0.3]); K.item('bust', x, 1, z, rand(-0.4, 0.4)); }
+      K.fixed('mirror', 7.47, 1.7, 5, -Math.PI / 2, { w: 1.2, h: 1.6 }); for (const z of [3.4, 7]) K.fixed('portrait', -7.43, 1.9, z + 1.6, Math.PI / 2); K.fixed('fridge', 6.9, 0.9, 8.2, -Math.PI / 2); K.obstacles.push([6.5, 7.4, 7.8, 8.6]);
+      // a chandelier: a brass ring of bulbs over the sitting area
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 8, 40), brass); ring.rotation.x = Math.PI / 2; ring.position.set(0, 2.7, -2.4); scene.add(ring); S.outline(ring, 1.03); K.cyl(0.012, 0.9, brass, 0, 3.15, -2.4, { phys: false, outline: false }); for (let i = 0; i < 3; i++) { const bar = K.cyl(0.01, 1.24, brass, 0, 2.7, -2.4, { phys: false, outline: false }); bar.rotation.set(Math.PI / 2, 0, i * Math.PI / 3); }
+      const candles = [], lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), lit); m.position.set(Math.cos(a) * 0.62, 2.76, -2.4 + Math.sin(a) * 0.62); scene.add(m); candles.push(m); }
+      K.lamps.push({ meshes: candles, light: K.light('point', 0xffd9a0, K.v(9, 5), 0, 2.6, -2.4, { dist: 9 }), pos: new THREE.Vector3(0, 2.76, -2.4), r: 0.75 }); // one light for all six, so it costs no more than a bulb
+      for (const [x, z] of [[-3.2, 5], [3.4, 5.6]]) K.bulb(x, 2.4, z, 0xffdcae, K.v(7, 4), { cord: 0.9, r: 0.08, dist: 9 });
+      K.light('spot', 0xffe8cc, K.v(34, 18), 0, 3.5, 1, { target: [0, 0, -2], angle: 1.2, pen: 0.8, shadow: true }); K.light('point', 0xffc890, K.v(4, 3), 6.3, 2.6, -2.2, { dist: 6 }); K.hemi(0xfff0dc, 0x3a3440, K.v(0.4, 0.9));
+      K.floor([[-1.6, 2.6], [1, 3.4], [5, 3.4], [-6, 7.8], [0.4, 7.6], [2.6, -5.6], [-2.4, -5.6]]);
+      return { ...K, batch: 42, pool: ['wineglass', 'wineglass', 'wineglass', 'bottle', 'bottle', 'bottle', 'vase', 'vase', 'bust', 'plate', 'platestack', 'bowl', 'teapot', 'jug', 'fishbowl', 'lamp', 'frame', 'clock', 'laptop', 'tv', 'speaker', 'phone', 'pillow', 'papers', 'flowerpot'], start: { x: 0, z: 8.4 }, amb: 'apartment', photoSpots: [[-1.8, 3.4, 0.3], [1.8, 4, -0.3]] };
+    },
+  },
   studio: {
     name: 'Clay studio', desc: 'A life-size clay figure to punch, slap and kick. Dents stay, limbs come off.', exposure: 1, env: 0.5,
     trim: 'studio',
@@ -861,3 +934,29 @@ export const SCENES = {
     },
   },
 };
+
+// The gear room you walk through before a round: lockers, a rack on the left wall, a roller door ahead (-z).
+// Its own little scene, so its lights cost the real room nothing. racked: finished weapon meshes, in order.
+export function buildGear(S, racked, title) {
+  const scene = new THREE.Scene(), K = kit({ scene, world: new CANNON.World(), S, items: null }), W = 4, D = 5.2, H = 2.8, zf = -D / 2;
+  scene.background = new THREE.Color(K.v(0x08080a, 0x1a1428)); scene.fog = new THREE.Fog(K.v(0x08080a, 0x1a1428), 8, 20);
+  const paint = S.surface('blockWall', 1.4, 1.2, K.v(0x8a94a0, 0x5a5480)), steel = S.mat('metal', 0x8a9098), black = S.mat('plastic', 0x1c1c20), yellow = S.mat('paint', 0xe0a818), wood = S.surface('wood', 1, 1), DW = 1.7, DH = 2.15;
+  K.box(W, 0.2, D, S.surface('rubber', 2, 2.6), 0, -0.1, 0, { cast: false }); K.box(W, 0.2, D, S.surface('concreteFloor', 2, 2.6, 0x666666), 0, H + 0.1, 0, { cast: false }); K.box(W, H, 0.2, paint, 0, H / 2, D / 2 + 0.1, { cast: false });
+  for (const s of [-1, 1]) { K.box(0.2, H, D, paint, s * (W / 2 + 0.1), H / 2, 0, { cast: false }); K.box((W - DW) / 2, H, 0.2, paint, s * (W + DW) / 4, H / 2, zf - 0.1, { cast: false }); K.box(0.1, DH, 0.28, yellow, s * (DW / 2 + 0.05), DH / 2, zf - 0.06, { outline: true }); }
+  K.box(DW, H - DH, 0.2, paint, 0, (H + DH) / 2, zf - 0.1, { cast: false }); K.box(DW + 0.24, 0.3, 0.34, steel, 0, DH + 0.15, zf + 0.02, { outline: true });
+  // the roller door: slats on one group that slides up behind the header
+  const door = new THREE.Group(); scene.add(door); for (let i = 0; i < 18; i++) { const m = K.box(DW, 0.114, 0.045, S.mat('paint', 0x9aa4ac), 0, 0.06 + i * 0.12, zf - 0.12); door.add(m); } door.add(K.box(0.36, 0.05, 0.06, black, 0, 0.3, zf - 0.08));
+  const glow = K.plane(DW, DH, new THREE.MeshBasicMaterial({ color: K.v(0xfff0d8, 0xffe6b8), fog: false }), 0, DH / 2, zf - 0.9); if (S.realistic) glow.material.color.multiplyScalar(1.6);
+  for (const s of [-1, 1]) K.box(0.06, DH, 0.8, black, s * DW / 2, DH / 2, zf - 0.55, { cast: false });
+  // lockers and a bench on the right, posters and a sign over the door
+  for (let i = 0; i < 4; i++) { const z = 1.7 - i * 0.62; K.box(0.45, 1.9, 0.58, S.mat('paint', i === 2 ? 0x7a2a2a : 0x3a5a6a), W / 2 - 0.23, 0.95, z, { outline: true }); for (const y of [1.55, 1.62, 1.69]) K.box(0.012, 0.018, 0.3, black, W / 2 - 0.462, y, z); K.box(0.02, 0.12, 0.03, steel, W / 2 - 0.47, 1.05, z - 0.2); }
+  K.box(0.34, 0.05, 1.5, wood, W / 2 - 0.75, 0.46, 0.7, { outline: true }); for (const z of [0.1, 1.3]) K.box(0.3, 0.44, 0.05, steel, W / 2 - 0.75, 0.22, z);
+  K.decal(sign([['EYES AND HANDS', 52, 110], ['COVERED', 78, 200], ['beyond this door', 34, 270]], '#e0a818', '#17131c', 512, 320), 0.86, 0.54, W / 2 - 0.5, 1.75, zf + 0.012); K.decal(spray(title.toUpperCase(), '#ff4f9a', Math.min(110, 1300 / title.length)), 1.7, 0.36, 0, H - 0.17, zf + 0.012);
+  // the rack: a board with hooks, each weapon centred on its own peg
+  const wx = -W / 2, n = racked.length, gap = n > 1 ? Math.min(0.5, 2.4 / (n - 1)) : 0; K.box(0.04, 1.5, Math.max(1.1, n * gap + 0.35), wood, wx + 0.02, 1.45, -0.2, { outline: true });
+  const pegs = racked.map((mesh, i) => { const g = new THREE.Group(), box = new THREE.Box3().setFromObject(mesh); if (box.max.z - box.min.z > (box.max.y - box.min.y) * 1.2) { mesh.rotation.x = Math.PI / 2; box.setFromObject(mesh); } /* guns stand barrel up */ const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), k = Math.min(1, 1.15 / size.y); mesh.position.sub(c); g.add(mesh); g.scale.setScalar(k); g.rotation.y = size.z > size.x * 1.4 ? 0 : Math.PI / 2; g.position.set(wx + 0.06 + Math.min(size.x, size.z) * k / 2 + 0.03, 1.45, -0.2 + ((n - 1) / 2 - i) * gap); scene.add(g); g.userData.home = g.position.clone();
+    for (const s of [-1, 1]) K.box(0.09, 0.014, 0.014, steel, wx + 0.08, 1.45 + s * Math.min(0.42, size.y * k * 0.3), g.position.z); return g; });
+  for (const [x, z] of [[0.3, 0.9], [-0.4, -1.1]]) K.bulb(x, 2.35, z, 0xffe0b8, K.v(9, 4), { cage: true, cord: 0.3, dist: 8 });
+  const lamp = K.light('spot', 0xfff2dc, K.v(16, 14), -0.5, 2.7, -0.2, { target: [wx, 1.35, -0.2], angle: 0.75, pen: 0.6, dist: 7, shadow: true }), day = K.light('spot', 0xffeed0, 0, 0, 1.9, zf + 0.06, { target: [0, 0.2, 1.5], angle: 0.9, pen: 0.7, dist: 9 }); K.hemi(0xe8e6ee, 0x4a4440, K.v(3, 0.9));
+  return { scene, door, day, dayMax: K.v(60, 30), lamp, pegs, size: [W, H, D], doorH: DH, zf };
+}

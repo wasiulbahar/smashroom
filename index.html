@@ -17,7 +17,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SMASHROOM">
 <meta property="og:title" content="SMASHROOM: Free Online Rage Room Game">
-<meta property="og:description" content="Smash, throw and wreck everything in twenty rooms and an open city, from an office to a space station. Then sweep up. A rage room in your browser, free, no download.">
+<meta property="og:description" content="Smash, throw and wreck everything in twenty-two rooms and an open city, from an office to a space station. Then sweep up. A rage room in your browser, free, no download.">
 <meta property="og:url" content="https://wasiulbahar.com/smashroom/">
 <meta property="og:image" content="https://wasiulbahar.com/smashroom/assets/share.jpg">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
  {"@type":["VideoGame","WebApplication"],"name":"SMASHROOM","alternateName":["Smash Room","Online Rage Room"],"url":"https://wasiulbahar.com/smashroom/","image":"https://wasiulbahar.com/smashroom/assets/share.jpg",
-  "description":"A free online rage room game. Smash and throw glass, plates, TVs, furniture and a car in twenty rooms plus an open city, from a corporate office to a city street at night and a calm beach shack, or smash a clay statue with your bare hands.",
+  "description":"A free online rage room game. Smash and throw glass, plates, TVs, furniture and a car in twenty-two rooms plus an open city, from a corporate office to a city street at night and a calm beach shack, or smash a clay statue with your bare hands.",
   "genre":["Action","Simulation","Casual","Stress relief"],"keywords":"rage room, smash room, break room, online rage room, stress relief game, smashing game, destruction game, browser game, free online game",
   "applicationCategory":"GameApplication","operatingSystem":"Any (web browser)","gamePlatform":["Web browser","PC","Mobile"],"playMode":"SinglePlayer","inLanguage":"en","isAccessibleForFree":true,
   "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Wasiul Bahar","url":"https://wasiulbahar.com/"}},
@@ -182,6 +182,12 @@ details.about p{margin:6px 0}
 .tbtn.sm{width:56px;height:56px;font-size:10px;background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);border-width:3px}#poundBtn{bottom:262px}#crouchBtn{bottom:326px;background:#bfe3d0}#viewBtn{bottom:262px;right:90px;background:#d8d0e8}
 .tbtn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 #installBtn{margin-right:8px}
+#cine{position:fixed;inset:0;z-index:14;pointer-events:none;background:linear-gradient(to top,rgba(10,7,16,.72),transparent 42%);font-family:Rubik,sans-serif}#cine::before,#cine::after{content:'';position:absolute;left:0;right:0;height:8vh;background:#0a0710}#cine::before{top:0}#cine::after{bottom:0}
+body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
+#cineCap{position:absolute;left:6vw;bottom:13vh;max-width:min(560px,86vw);text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 2px #000}
+#cineLbl{color:var(--teal);font-weight:600;font-size:15px}#cineBig{font-family:Bungee,Impact,sans-serif;font-size:clamp(30px,6vw,58px);line-height:1.05;color:var(--yellow)}#cineSub{font-size:clamp(15px,2.2vw,20px);line-height:1.4;margin-top:6px}
+#cineHint{position:absolute;left:6vw;right:6vw;text-align:right;bottom:2.6vh;z-index:1;font-size:14px;color:var(--muted)}
+#careerBtn{display:block;width:100%;margin-top:18px;border-color:var(--yellow)}#jobList{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.score-row.goal{grid-template-columns:24px 1fr}
 #touchHint{position:absolute;left:16px;bottom:90px;color:var(--muted);font-size:12px;max-width:40vw}
 </style>
 <script type="importmap">{"imports":{
@@ -211,6 +217,7 @@ details.about p{margin:6px 0}
   <div id="mission" class="hidden"><div class="lbl">Mission</div><div id="missionText"></div><div id="missionBar"><div id="missionFill"></div></div></div>
   <div id="tut" class="hidden"><div class="lbl" id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Skip tutorial (T)</button></div>
 </div>
+<div id="cine" class="hidden"><div id="cineCap"><div id="cineLbl"></div><div id="cineBig"></div><div id="cineSub"></div></div><div id="cineHint"></div></div>
 <div id="ach"></div>
 <div id="pops"></div>
 
@@ -247,7 +254,7 @@ details.about p{margin:6px 0}
       <summary>What is SMASHROOM?</summary>
       <h2>A rage room in your browser</h2>
       <p>A rage room, also called a smash room or break room, is a place where you break things to let off stress. SMASHROOM is a free online rage room game: no download, no account, on PC or phone.</p>
-      <p>Pick one of twenty rooms, or free roam a whole open city with day and night, rain and cars you can drive and wreck: a classic rage room, an abandoned building, a haunted house, a corporate office, a kitchen, an apartment, a car yard, a clay studio, a city street at night, a museum, a supermarket, a restaurant kitchen, a scrapyard with a crusher, a glass factory, a tiny town, a space station, a bowling alley, or three calm places: a greenhouse, a beach shack and a zen garden. Every room has side jobs and a surprise partway through. Got a VR headset such as a Meta Quest? Open this page in its browser and tap Enter VR to swing for real. Write what's bothering you and it appears on things in the room. Build domino runs and towers, then knock them down with a bowling ball, splat everything with a paintball gun, and sweep up the mess afterwards. Grab a baseball bat, sledgehammer, crowbar or frying pan and smash glass, plates, TVs, printers, tables, shelves, lights, windows and walls. Pick things up and throw them, or hit things with whatever you are holding. In the clay studio you can punch, slap and kick a clay statue.</p>
+      <p>Pick one of twenty-two rooms, or free roam a whole open city with day and night, rain and cars you can drive and wreck: a classic rage room, an abandoned building, a haunted house, a corporate office, a kitchen, an apartment, a car yard, a clay studio, a city street at night, a museum, a supermarket, a restaurant kitchen, a scrapyard with a crusher, a glass factory, a tiny town, a space station, a bowling alley, or three calm places: a greenhouse, a beach shack and a zen garden. Every room has side jobs and a surprise partway through. Prefer a goal? The career gives you ten paid jobs with clients, stars and upgrades, and opens a night warehouse and a penthouse. Got a VR headset such as a Meta Quest? Open this page in its browser and tap Enter VR to swing for real. Write what's bothering you and it appears on things in the room. Build domino runs and towers, then knock them down with a bowling ball, splat everything with a paintball gun, and sweep up the mess afterwards. Grab a baseball bat, sledgehammer, crowbar or frying pan and smash glass, plates, TVs, printers, tables, shelves, lights, windows and walls. Pick things up and throw them, or hit things with whatever you are holding. In the clay studio you can punch, slap and kick a clay statue.</p>
       <h2>Modes</h2>
       <p>Classic (two minutes, chase a high score), Zen (no timer), Time attack (clear the room fast) and Target practice. Missions, combos, achievements and unlockable weapons keep it going.</p>
       <h2>Questions</h2>
@@ -261,7 +268,8 @@ details.about p{margin:6px 0}
   <div class="panel">
     <button class="link" id="backMode">← Change look</button>
     <h1 style="font-size:clamp(34px,7vw,56px);margin-top:8px">SMASHROOM<span class="badge" id="modeName">Stylized</span></h1>
-    <h2>Pick a mode</h2>
+    <button class="card" id="careerBtn"><b>Career</b><small>Ten paid jobs, each with its own client and rules. Earn stars, buy upgrades, open two new rooms.</small><small class="best" id="careerInfo"></small></button>
+    <h2>Or pick a mode</h2>
     <div class="grid" id="gmodes"></div>
     <h2>Pick a room</h2>
     <div class="grid" id="scenes"></div>
@@ -309,6 +317,7 @@ details.about p{margin:6px 0}
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
+        <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
       </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn alt" id="achBtn">Achievements</button><button class="btn alt" id="tutBtn">Play the tutorial</button></div>
     <p class="keys" id="keysDesk">
@@ -328,6 +337,7 @@ details.about p{margin:6px 0}
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
+        <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
       </div>
     <div class="vols">
         <label>Volume <input type="range" class="vol" data-v="master" min="0" max="100"></label>
@@ -351,9 +361,22 @@ details.about p{margin:6px 0}
   </div>
 </div>
 
+<div id="career" class="overlay hidden">
+  <div class="panel">
+    <button class="link" id="careerBack">← Back</button>
+    <h1 style="font-size:44px;margin-top:8px">Job board</h1>
+    <p class="tag" id="careerCash"></p>
+    <h2>Jobs</h2>
+    <div class="grid" id="jobList"></div>
+    <h2>Upgrades</h2>
+    <p class="note" style="margin:0 0 10px">These only work on jobs. Free play stays fair.</p>
+    <div class="grid" id="upList"></div>
+  </div>
+</div>
+
 <div id="end" class="overlay hidden">
   <div class="panel">
-    <h1 style="font-size:52px">Time's up</h1>
+    <h1 style="font-size:52px" id="endTitle">Time's up</h1>
     <div id="rating"></div>
     <div id="unlocks"></div>
     <div class="stats" id="stats"></div>
@@ -370,6 +393,6 @@ details.about p{margin:6px 0}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=32"></script>
+<script type="module" src="src/main.js?v=33"></script>
 </body>
 </html>

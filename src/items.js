@@ -1,8 +1,8 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=32';
-import { itemModel, fitInto } from './models.js?v=32';
+import { canvasTex, grounded } from './style.js?v=33';
+import { itemModel, fitInto } from './models.js?v=33';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -553,6 +553,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     const C = SHARD[kind], one = C.he(1), mesh = new THREE.Mesh(C.geo, M(MAT[kind] || (kind === 'explosive' ? 'metal' : kind), a.color ?? 0xbbbbbb)); mesh.scale.copy(ps); mesh.castShadow = true; scene.add(mesh);
     const b = new CANNON.Body({ mass: 0.05, shape: boxS(one[0] * ps.x, one[1] * ps.y, one[2] * ps.z), position: V(pp.x, pp.y + 0.01, pp.z) }); b.quaternion.set(pq.x, pq.y, pq.z, pq.w); b.sleepSpeedLimit = 0.3; b.sleepTimeLimit = 0.4; b.linearDamping = 0.05; world.addBody(b); api.chunks.push({ mesh, body: b, kind, color: a.color }); } } if (n) trim(); return n; };
   api.near = (x, z, r) => { for (const k of kept) if (Math.hypot(k.x - x, k.z - z) < r) return k.c.kind; for (const k in heaps) for (const a of heaps[k].at) if (a && Math.hypot(a.x - x, a.z - z) < r) return k; return null; };
+  api.mess = () => { const o = [...api.chunks.map(c => [c.body.position.x, c.body.position.z]), ...kept.map(k => [k.x, k.z])]; for (const k in heaps) for (const a of heaps[k].at) if (a) o.push([a.x, a.z]); return o; }; // where all of it lies
   api.messy = () => { let n = api.chunks.length + kept.length + bits.filter(b => b.on && b.p.y < 0.5).length; for (const k in heaps) n += heaps[k].n; return n; };
 
   // feathers, stuffing and loose sheets: too light to tumble, they rock down through the air and stir when you pass

@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=32';
+import { generate } from './surfaces.js?v=33';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.jpg), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -212,7 +212,7 @@ export function makeStyle(name, renderer, quality) {
   };
   S.resize = (w, h) => S.composer && S.composer.setSize(w, h);
   S.render = (scene, camera, t) => {
-    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) p.camera = camera; S.grainPass.uniforms.time.value = t % 10; S.composer.render(); } else renderer.render(scene, camera); // the camera can change (third person, driving)
+    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; S.composer.render(); } else renderer.render(scene, camera); // the camera can change (third person, driving)
   };
   return S;
 }

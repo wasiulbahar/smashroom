@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=32';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=32';
-import { SCENES } from './scenes.js?v=32';
-import { dentMesh, createItems, DEFS } from './items.js?v=32';
-import * as A from './audio.js?v=32';
-import { preloadItemModels } from './models.js?v=32';
-import { createClayFigure, preloadClayBody } from './clay.js?v=32';
-import { makeArms, swingPose, turn } from './arms.js?v=32';
-import { createReplay } from './replay.js?v=32';
-import { clayBody } from './clay.js?v=32';
+import { blobTex } from './props.js?v=33';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=33';
+import { planTour } from './tour.js?v=33';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=33';
+import { buildGear, SCENES } from './scenes.js?v=33';
+import { dentMesh, createItems, DEFS } from './items.js?v=33';
+import * as A from './audio.js?v=33';
+import { preloadItemModels } from './models.js?v=33';
+import { createClayFigure, preloadClayBody } from './clay.js?v=33';
+import { makeArms, swingPose, turn } from './arms.js?v=33';
+import { createReplay } from './replay.js?v=33';
+import { clayBody } from './clay.js?v=33';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -25,7 +27,7 @@ const gpu = detectGPU(renderer);
 // ---------- saved progress (this browser only)
 const SAVE_KEY = 'smashroom.v2';
 const save = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } })();
-save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, ...save.set }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
+save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, cine: true, ...save.set }; save.career = { ...freshCareer(), ...save.career }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 const WEAPONS = {
@@ -111,7 +113,7 @@ function build() {
 const roomMid = () => { const [a, b, c, d] = room.bounds; return { x: (a + b) / 2, y: 1.5, z: (c + d) / 2 }; };
 const relight = (twice = true) => S.bake(scene, roomMid(), [camera, ...I.list.filter(i => !i.def.fixed).map(i => i.mesh)], twice);
 async function settleLight() {
-  if (!S.realistic || vr.on) return; const sc = scene, light = () => { if (sc !== scene || opts.dark && save.ach.lamps) return; scene.updateMatrixWorld(true); relight(); S.expose(scene, room.start); };
+  if (!S.realistic || vr.on) return; const sc = scene, light = () => { if (sc !== scene || isDark()) return; scene.updateMatrixWorld(true); relight(); S.expose(scene, room.start); };
   let late = false; const all = texturesReady(6e4).then(() => { if (late) light(); }); // slow connection: start anyway, then light the room again once the pictures are in
   await Promise.race([all, new Promise(r => setTimeout(r, 12000))]); light(); late = true;
 }
@@ -181,7 +183,7 @@ function startDisco() {
 }
 let disco = null, arms = null;
 function updateDisco(now) { if (!disco) return; disco.ball.rotation.y = now * 0.0006; disco.spots.forEach((L, i) => { const a = now * 0.0009 + i * Math.PI / 2; L.target.position.set(disco.c.x + Math.cos(a) * 3.5, 0, disco.c.z + Math.sin(a * 1.3) * 3.5); }); }
-function equip(key) { toolStop(); if (weaponMesh) pivot.remove(weaponMesh); opts.weapon = key; W = WEAPONS[key]; weaponMesh = buildWeapon(key); if (opts.goldSkin && goldOk()) goldify(weaponMesh); pivot.add(weaponMesh);
+function equip(key) { toolStop(); if (weaponMesh) pivot.remove(weaponMesh); opts.weapon = key; W = WEAPONS[key]; if (up('arms') || up('hands')) W = { ...W, power: W.power * (1 + 0.3 * up('arms')), speed: W.speed * (1 - 0.08 * up('hands')) }; weaponMesh = buildWeapon(key); if (opts.goldSkin && goldOk()) goldify(weaponMesh); pivot.add(weaponMesh);
   if (!arms || arms.parent !== camera || arms.bare !== !!W.hands) { arms?.group.removeFromParent(); const o = OUTFITS[opts.outfit] || OUTFITS.classic; arms = makeArms(S, { bare: !!W.hands, sleeve: o === OUTFITS.classic ? 0x2f3550 : o[1] }); arms.parent = camera; arms.bare = !!W.hands; camera.add(arms.group); } }
 // where each hand holds on, in the weapon's own space: a height up the handle, or [point, direction, thickness]
 const GRIPS = { bat: { R: 0.185, L: 0.088, r: 0.018 }, goldbat: { R: 0.185, L: 0.088, r: 0.018 }, hammer: { R: 0.3, L: 0.07, r: 0.02, slide: 0.28 }, axe: { R: 0.32, L: 0.08, r: 0.023, slide: 0.24 }, crowbar: { R: 0.2, L: 0.09, r: 0.016 }, golf: { R: 0.165, L: 0.075, r: 0.016 }, katana: { R: 0.205, L: 0.075, r: 0.019 }, pan: { R: 0.15, r: 0.019 }, wrench: { R: 0.13, r: 0.025 },
@@ -269,7 +271,7 @@ function onBreak(it, fromHit) {
   if (big) freeze(50);
   vibrate(big ? 40 : 15); kick = Math.min(0.08, kick + (big ? 0.03 : 0.012));
   if (d.kind === 'explosive') explode(p, it);
-  if (state !== 'play') return;
+  if (state !== 'play') return; lastP = { x: p.x, y: p.y, z: p.z }; if (finale && !finale.p) watch(lastP);
   if (it.key === 'target') {
     targetsHit++; bumpCombo();
     const dist = Math.hypot(p.x - player.x, p.z - player.z), pts = Math.round(50 * (1 + dist / 4));
@@ -621,7 +623,7 @@ function markNear(p, type, size, color) {
 }
 
 // ---------- scoring helpers
-function startRage() { rageMeter = 0; rageUntil = performance.now() + 8000; banner('Rage mode'); A.SFX.rage(); slowUntil = performance.now() + 400; document.body.classList.add('rage'); }
+function startRage() { rageMeter = 0; rageUntil = performance.now() + 8000 + 2000 * up('rage'); banner('Rage mode'); A.SFX.rage(); slowUntil = performance.now() + 400; document.body.classList.add('rage'); }
 function addScore(n, p, cls) { if (state !== 'play' || room.zen) return; /* the zen garden keeps no score */ if (performance.now() < frenzyUntil) n *= 2; score += n; replay.mark(n); popup('+' + n, p, cls); }
 function popup(text, p, cls = '') {
   v1.set(p.x, p.y + 0.15, p.z).project(camera); if (v1.z > 1) return;
@@ -790,7 +792,7 @@ function updateLamps(now) {
     if (L.piv && (L.vx || L.vz || L.piv.rotation.x || L.piv.rotation.z)) { const r = L.piv.rotation, dt = Math.min(0.03, (now - (L.t || now)) / 1000), g = 9.8 / L.len; L.vx -= (g * Math.sin(r.x) + L.vx * 0.5) * dt; L.vz -= (g * Math.sin(r.z) + L.vz * 0.5) * dt; r.x += L.vx * dt; r.z += L.vz * dt; if (Math.abs(r.x) + Math.abs(r.z) + Math.abs(L.vx) + Math.abs(L.vz) < 0.004) L.vx = L.vz = r.x = r.z = 0; }
     L.t = now;
     if (!L.dying) continue;
-    if (now > L.dying) { L.dying = 0; L.light.intensity = 0; L.meshes.forEach(m => { m.visible = false; m.userData.broken = true; }); if (!(opts.dark && save.ach.lamps)) relight(false); }
+    if (now > L.dying) { L.dying = 0; L.light.intensity = 0; L.meshes.forEach(m => { m.visible = false; m.userData.broken = true; }); if (!isDark()) relight(false); }
     else { const on = Math.random() < 0.45; L.light.intensity = on ? L.base : 0; L.meshes.forEach(m => { m.visible = on; }); } // sputters, then goes dark
   }
   for (const it of I.list) if (it.thrown && !it.dead) for (const L of room.lamps) if (!L.broken && L.pos.distanceTo(it.mesh.position) < L.r + it.def.size * 0.5) breakLamp(L);
@@ -1045,7 +1047,7 @@ function spawnBin() {
   bin = { x, z, mesh: g };
 }
 function cleanUp() {
-  cleanPrev = { gm: opts.gm, weapon: opts.weapon }; opts.gm = 'clean'; equip('broom'); swept = 0; spotless = false;
+  tour = finale = null; bail = false; cleanPrev = { gm: opts.gm, weapon: opts.weapon }; opts.gm = 'clean'; equip('broom'); swept = 0; spotless = false;
   state = 'play'; paused = false; timeLeft = Infinity; mission = null;
   $('end').classList.add('hidden'); $('hud').classList.remove('hidden'); if (isTouch) $('touch').classList.remove('hidden');
   spawnBin(); A.setMusicStyle('calm'); A.setMusic(opts.music, true); A.startAmbience(room.amb); banner('Sweep it into the bin'); toast('Hold click to sweep');
@@ -1439,7 +1441,7 @@ function ensureAvatar() {
 function toggleView() { view = view === 'fp' ? 'tp' : 'fp'; if (view === 'tp') loadHuman(); save.view = view; persist(); toast(view === 'tp' ? 'Third person' : 'First person'); }
 const groundY = (x, z) => { const h = surfaceHit(new THREE.Vector3(x, 4, z), new THREE.Vector3(0, -1, 0), 6); return h ? h.point.y : 0; };
 function viewCamera(dt) {
-  const tp = state === 'play' && ((driving && view !== 'fp') || (!driving && view === 'tp'));
+  const tp = state === 'play' && !finale?.p && ((driving && view !== 'fp') || (!driving && view === 'tp'));
   const a = ensureAvatar(); if (a) a.visible = state === 'play' && !driving && view === 'tp';
   if (!tp) return camera;
   if (driving) { // chase camera behind the car
@@ -1935,24 +1937,24 @@ function dimLights(k) { if (!dimmed) { dimmed = []; scene.traverse(o => { if (o.
 function alertBar(text, frac) { if (vr.on) vr.alert = text || ''; const a = $('alert'); if (!text) { a.classList.add('hidden'); return; } a.classList.remove('hidden'); $('alertText').textContent = text; $('alertFill').style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
 function startStory() {
   story = null; strikes = []; frenzyUntil = 0; dimmed = null; alertBar(null); $('jobs').classList.add('hidden');
-  const D = STORIES[opts.scene]; if (!D) return;
+  const J = job(), D = J ? { ...STORIES[opts.scene], intro: J.brief, jobs: J.goals } : STORIES[opts.scene]; if (!D) return;
   story = { def: D, jobs: D.jobs.map(j => ({ ...j, n: 0, done: false, failed: false })), evAt: performance.now() + (D.event ? D.event.at * 1000 : Infinity), ev: null, all: false, t0: performance.now(), d: {} };
   try { D.setup?.(story.d); } catch (e) { console.warn('story setup', e); }
   $('introName').textContent = SCENES[opts.scene].name; $('introText').textContent = D.intro; const el = $('intro'); el.classList.remove('hidden', 'fade'); void el.offsetWidth;
   setTimeout(() => el.classList.add('fade'), 4200); if (vr.on) vrBanner(D.intro, 5000); setTimeout(() => el.classList.add('hidden'), 5200); renderJobs();
 }
-function renderJobs() { if (!story) return; $('jobs').innerHTML = '<div class="lbl">Side jobs</div>' + story.jobs.map(j => `<div class="job${j.done ? ' done' : j.failed ? ' failed' : ''}">${j.done ? '✓' : j.failed ? '✗' : '○'} ${j.text}${j.need > 1 && !j.done && !j.failed ? ` <b>${Math.min(j.n, j.need)}/${j.need}</b>` : ''}</div>`).join(''); $('jobs').classList.remove('hidden'); }
+function renderJobs() { if (!story) return; $('jobs').innerHTML = `<div class="lbl">${job() ? 'The job' : 'Side jobs'}</div>` + story.jobs.map(j => `<div class="job${j.done ? ' done' : j.failed ? ' failed' : ''}">${j.done ? '✓' : j.failed ? '✗' : '○'} ${j.text}${j.need > 1 && !j.done && !j.failed ? ` <b>${Math.min(j.n, j.need)}/${j.need}</b>` : ''}</div>`).join(''); $('jobs').classList.remove('hidden'); }
 function jobDone(j) { j.done = true; addScore(150, fwdP(), 'big'); banner('Job done!'); A.SFX.unlock(); addStat('jobs'); }
 function storyEmit(ev, d) {
   if (!story || state !== 'play') return; let ch = false;
   if (story.ev && !story.ev.over) story.def.event.on?.(ev, d, story.ev);
-  for (const j of story.jobs) { if (j.done || j.failed || j.ev !== ev || (j.test && !j.test(d, story.d))) continue;
+  for (const j of story.jobs) { if (j.done || j.failed || j.ev !== ev || (j.test && !j.test(d, story.d))) continue; if (j.avoid) { failJob(j); continue; }
     j.n = j.max ? Math.max(j.n, d.n || 0) : j.n + (j.sum ? (d.n || 0) : 1); ch = true; if (j.n >= j.need) jobDone(j); }
   if (ch) checkJobs();
 }
-function failJob(id) { const j = story?.jobs.find(q => q.id === id); if (j && !j.done && !j.failed) { j.failed = true; toast('Side job failed: ' + j.text); renderJobs(); } }
+function failJob(id) { const j = story?.jobs.find(q => q === id || q.id === id); if (j && !j.done && !j.failed) { j.failed = true; toast('Goal lost: ' + j.text); renderJobs(); } }
 function passJob(id) { const j = story?.jobs.find(q => q.id === id); if (j && !j.done && !j.failed) { j.n = j.need; jobDone(j); checkJobs(); } }
-function checkJobs() { renderJobs(); if (!story.all && story.jobs.every(j => j.done)) { story.all = true; setTimeout(() => { if (state === 'play') { banner('Room complete!'); addScore(300, fwdP(), 'big'); addStat('roomsDone'); A.SFX.unlock(); if (!save.done[opts.scene]) { save.done[opts.scene] = true; persist(); toast(`Unlocked: the disco version of ${SCENES[opts.scene].name}`); } } }, 1400); } }
+function checkJobs() { renderJobs(); if (job()) { if (!story.all && story.jobs.every(j => j.done || j.avoid)) { story.all = true; setTimeout(wrapUp, 60); } return; } if (!story.all && story.jobs.every(j => j.done)) { story.all = true; setTimeout(() => { if (state === 'play') { banner('Room complete!'); addScore(300, fwdP(), 'big'); addStat('roomsDone'); A.SFX.unlock(); if (!save.done[opts.scene]) { save.done[opts.scene] = true; persist(); toast(`Unlocked: the disco version of ${SCENES[opts.scene].name}`); } } }, 1400); } }
 function updateStory(dt, now) {
   if (!story || state !== 'play' || paused) return; const D = story.def;
   try { D.update?.(dt, now, story.d); } catch (e) { console.warn('story update', e); }
@@ -2266,6 +2268,12 @@ Object.assign(STORIES, {
 const atP = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 function storyUse() { return !!(story && story.def.use && story.def.use(story.d)); } // E does something special in some rooms
 Object.assign(STORIES, {
+  warehouse: { intro: 'Unit 9, three in the morning. The insurance has paid out. None of this was ever here.',
+    jobs: [{ id: 'boxes', text: 'Smash 15 cardboard boxes', ev: 'break', need: 15, test: d => d.key === 'cardbox' }, { id: 'racks', text: 'Bring down 2 racks or tables', ev: 'collapse', need: 2 }, { id: 'lights', text: 'Smash 3 lights', ev: 'lamp', need: 3 }] },
+  penthouse: { intro: 'Forty floors up, and the lift only goes down. He is away until Sunday.',
+    jobs: [{ id: 'panes', text: 'Smash 4 panes of the glass wall', ev: 'break', need: 4, test: d => d.key === 'window' }, { id: 'wine', text: 'Break 10 bottles or wine glasses', ev: 'break', need: 10, test: d => d.key === 'bottle' || d.key === 'wineglass' }, { id: 'furn', text: 'Take apart 3 pieces of furniture', ev: 'collapse', need: 3 }] },
+});
+Object.assign(STORIES, {
   tinytown: {
     intro: "You're a giant, and this town has never been ready for you. Leave the church standing, though.",
     jobs: [{ id: 'towers', text: 'Flatten 15 buildings', ev: 'break', need: 15, test: d => d.key === 'mini' },
@@ -2430,8 +2438,9 @@ function updateRooms(dt, now) {
 }
 
 // ---------- blackout: any room in the dark with a flashlight (unlocked by "Lights out")
+const isDark = () => opts.dark && (save.ach.lamps || opts.gm === 'job');
 function applyBlackout() {
-  if (!opts.dark || !save.ach.lamps) return;
+  if (!isDark()) return;
   scene.traverse(o => { if (o.isLight) o.intensity *= o.isHemisphereLight ? 0.08 : 0.04; });
   for (const L of room.lamps) { L.broken = true; L.light.intensity = 0; L.meshes.forEach(m => { m.visible = false; m.userData.broken = true; }); }
   const torch = new THREE.SpotLight(0xfff4e0, S.realistic ? 9 : 6, 14, 0.45, 0.5, 1); torch.position.set(-0.1, 0.1, 0.25); torch.castShadow = true; // decay 1 so the weapon close by isn't blown out
@@ -2443,13 +2452,125 @@ function applyBlackout() {
 // ---------- session flow
 let modelsReady = null;
 const headReady = preloadClayBody().then(() => { if (state === 'menu' && opts.scene === 'studio') build(); });
-async function startSession() {
+// ---------- the way in, the last hit, and the walk back through it
+let gear = null, finale = null, tour = null, bail = false, lastP = null;
+const cineOk = () => save.set.cine && !vr.on;
+function cine(lbl, big, sub = '', hint = '') { $('cine').classList.remove('hidden'); for (const [k, v] of [['cineLbl', lbl], ['cineBig', big], ['cineSub', sub], ['cineHint', hint]]) if ($(k).textContent !== String(v)) $(k).textContent = v; }
+const cineOff = () => $('cine').classList.add('hidden');
+const fitBox = () => { const s = room.shell; s ? setRoomBox([-s.w / 2, 0, s.oz - s.d / 2], [s.w / 2, s.h, s.oz + s.d / 2]) : setRoomBox([-1e3, 0, -1e3], [1e3, 1e3, 1e3]); };
+
+// gloves on, visor down, weapon off the rack, door up. The real camera, arms and weapon move into the gear room and back out again.
+const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+async function entrance() {
+  const J = job(), all = J?.weapon ? [J.weapon] : Object.keys(WEAPONS).filter(k => k !== 'hands' && unlocked(k)), at = all.indexOf(opts.weapon), from = Math.max(0, Math.min(at - 2, all.length - 6)), list = W.hands ? [] : all.slice(from, from + 6);
+  const R = buildGear(S, list.map(k => { const w = buildWeapon(k); if (opts.goldSkin && goldOk()) goldify(w); return w; }), J ? J.name : SCENES[opts.scene].name), expo = renderer.toneMappingExposure, glow = S.bloom?.threshold, t0 = performance.now();
+  await texturesReady(3000); if (S.bloom) S.bloom.threshold = 2.2;
+  const visor = new THREE.Group(), shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 40, 20, Math.PI, Math.PI, Math.PI * 0.31, Math.PI * 0.4), new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: S.realistic ? 0.012 : 0.07, side: THREE.DoubleSide, depthWrite: false })); visor.add(shell); // half a clear shell in front of the eyes, with a dark brow band
+  for (const [a, r] of [[0.31, 0.007], [0.71, 0.004]]) { const b = new THREE.Mesh(new THREE.TorusGeometry(0.17 * Math.sin(Math.PI * a), r, 8, 40, Math.PI), S.mat('plastic', 0x16161a)); b.rotation.x = -Math.PI / 2; b.position.y = 0.17 * Math.cos(Math.PI * a); visor.add(b); }
+  visor.position.y = 0.4; visor.visible = false; camera.add(visor); R.scene.add(camera); R.scene.environment = scene.environment; setRoomBox([-R.size[0] / 2, 0, -R.size[2] / 2], [R.size[0] / 2, R.size[1], R.size[2] / 2]); renderer.toneMappingExposure = 1;
+  pivot.visible = false; state = 'gear'; for (const id of ['lobby', 'end', 'career', 'hud', 'touch']) $(id).classList.add('hidden');
+  gear = { R, J, list, sel: Math.max(0, list.indexOf(opts.weapon)), visor, beat: 'gloves', t: 0, x: 0.2, z: 1.2, yaw: 0, pitch: -0.2, walked: 0, tick: 0, slide: 0, armed: false };
+  await new Promise(done => { gear.done = done; });
+  if (list.length && !gear.armed) equip(list[gear.sel]);
+  visor.removeFromParent(); scene.add(camera); R.scene.traverse(o => { o.geometry?.dispose(); if (o.isLight) o.shadow?.map?.dispose(); }); fitBox(); renderer.toneMappingExposure = expo; if (S.bloom) S.bloom.threshold = glow; gear = null; cineOff(); flash(1);
+  const late = performance.now() - t0; rushT += late; bossAt += late; // nothing in the room was waiting for you
+}
+function gearBeat(b) { gear.beat = b; gear.t = 0; gear.tick = 0; }
+function gearNext() { // a click moves things along
+  const b = gear.beat; if (b === 'gloves') gearBeat('visor'); else if (b === 'visor') gearBeat(gear.list.length ? 'rack' : 'door'); else if (b === 'rack') gearBeat('take'); else if (b === 'door') gear.done();
+}
+function gearPick(d) { if (gear.beat !== 'rack' || gear.list.length < 2) return; const n = Math.max(0, Math.min(gear.list.length - 1, gear.sel + d)); if (n !== gear.sel) { gear.sel = n; gear.t = 0; A.play('metalfall', 0.12, 1.6); } }
+const armRest = (side, dt) => arms.hold(side, hc.set(side * 0.36, -0.52, -0.42), ha.set(side * -0.35, 0.75, -0.55), 0.034, 'rest', dt);
+function gearFrame(dt, now) {
+  const g = gear, R = g.R; g.t += dt; const t = g.t, once = (at, fn) => { if (t >= at && g.tick < at) { g.tick = at; fn(); } };
+  const tall = camera.aspect < 1, rz = tall && g.list.length ? R.pegs[g.sel].userData.home.z : -0.2; // on a phone held upright the view slides along the rack instead
+  const [tx, tz, ty, tp] = { gloves: [0.15, 0.7, 0, -0.4], visor: [0.1, 0.6, 0, 0.02], rack: [tall ? -0.1 : -0.38, rz, Math.PI / 2, -0.22], take: [-0.74, rz, Math.PI / 2, -0.1], door: [0, t < 1.1 ? 0.35 : R.zf - 0.45, 0, -0.02] }[g.beat], k = 1 - Math.exp(-(g.beat === 'door' && t > 1.1 ? 1.9 : 4.5) * dt), ox = g.x, oz = g.z;
+  g.x += (tx - g.x) * k; g.z += (tz - g.z) * k; g.yaw += (ty - g.yaw) * k; g.pitch += (tp - g.pitch) * k; g.walked += Math.hypot(g.x - ox, g.z - oz); if (g.walked > 0.62) { g.walked = 0; A.SFX.step('stone', false); }
+  breathT += dt * 1.8; player.bob = g.walked * 5; camera.position.set(g.x, 1.65 + Math.sin(g.walked / 0.62 * Math.PI) * 0.018 + breathe() * 0.6, g.z); camera.rotation.set(g.pitch, g.yaw, 0); camera.updateMatrixWorld(true); arms.group.visible = true;
+  const brief = g.J ? [`Job ${JOBS.indexOf(g.J) + 1} · ${g.J.client}`, g.J.name, g.J.brief] : ['Get ready', SCENES[opts.scene].name, ''], tap = isTouch ? 'Tap' : 'Click';
+  if (g.beat === 'gloves') { // one hand tugs the other's cuff tight, then they swap
+    cine(...brief, isTouch ? 'Tap to hurry' : 'Click to hurry · Space to skip'); const half = Math.min(1, Math.floor(t / 1.15)), s = half ? 1 : -1, q = t - half * 1.15, tug = Math.max(0, Math.sin(q / 1.15 * Math.PI * 4)) * 0.045, me = arms.arms[s < 0 ? 0 : 1];
+    arms.hold(s, hc.set(s * 0.07, (tall ? -0.04 : -0.13) + breathe(), tall ? -0.62 : -0.5), ha.set(s * -0.5, 1, -0.25), 0.05 - 0.03 * Math.abs(Math.sin(q * 5)), 'glove' + s, dt); hb.subVectors(me.elbow.position, me.wrist.position).normalize(); hc.copy(me.wrist.position).addScaledVector(hb, 0.03 + tug); arms.hold(-s, hc, ha.copy(hb), 0.036, 'tug' + s, dt * 1.3);
+    for (const a of [0.12, 0.7, 1.27, 1.85]) once(a, () => A.play('scuff', 0.4, 1.35)); once(2.25, () => A.play('slap', 0.25, 1.1)); if (t > 2.3) gearNext();
+  } else if (g.beat === 'visor') {
+    cine(...brief, g.J && t > 0.2 && g.J.brief.length > 60 ? `${tap} when you're ready` : ''); g.visor.visible = true; g.visor.position.y = 0.4 * (1 - ease(t / 0.75)); const y = Math.min(0.1, g.visor.position.y), dn = ease((t - 0.85) / 0.4);
+    if (dn < 1) for (const side of [-1, 1]) arms.hold(side, hc.set(side * (0.17 + 0.12 * dn), y - 0.5 * dn, -0.32 - 0.06 * dn), ha.set(side * -0.7, 0.2, -0.7), 0.012, 'visor', dt * 1.4); else { armRest(-1, dt); armRest(1, dt); }
+    once(0.1, () => A.play('scuff', 0.3, 0.9)); once(0.72, () => { A.play('plastic', 0.3, 1.5); A.play('thud', 0.2, 1.4); }); if (t > (g.J ? 3.4 : 1.35)) gearNext();
+  } else if (g.beat === 'rack' || g.beat === 'take') {
+    const key = g.list[g.sel], w = WEAPONS[key]; if (g.beat === 'rack') { cine(g.J?.weapon ? 'The client wants this one' : 'Pick your weapon', w.name, w.desc, g.list.length < 2 ? `${tap} to take it` : isTouch ? 'Tap the sides to choose, the middle to take it' : 'A and D or the mouse to choose · Click to take it'); if (t > (g.list.length < 2 ? 1.6 : 6)) gearNext(); }
+    R.pegs.forEach((p, i) => { const on = i === g.sel, h = p.userData.home; p.position.x += (h.x + (on ? 0.12 : 0) - p.position.x) * Math.min(1, dt * 10); }); R.lamp.target.position.z += (R.pegs[g.sel].position.z - R.lamp.target.position.z) * Math.min(1, dt * 8);
+    armRest(-1, dt); const peg = R.pegs[g.sel]; if (g.beat === 'rack') armRest(1, dt); else { camera.worldToLocal(hc.copy(peg.position)); hc.y -= 0.12; arms.hold(1, hc, ha.set(0, 1, 0), 0.024, 'reach', dt);
+      if (g.t > 0.3) { equip(key); peg.visible = false; peg.updateMatrixWorld(true); g.m0 = camera.matrixWorld.clone().invert().multiply(peg.matrixWorld); g.p0 = new THREE.Vector3(); g.q0 = new THREE.Quaternion(); g.m0.decompose(g.p0, g.q0, hb); g.p0.y -= 0.4 * hb.y; g.armed = true; g.slide = 0; swingT = -1; A.play('metalfall', 0.3, 1.2); A.play('scuff', 0.4, 0.9); arms.group.visible = true; gearBeat('door'); } }
+  } else { // the door rattles up, light pours in, and you walk out into it
+    cine(...brief); const up = ease((t - 0.35) / 1.5); R.door.position.y = up * R.doorH * 0.985; R.day.intensity = R.dayMax * up; if (!g.armed) { for (const side of [-1, 1]) arms.hold(side, hc.set(side * (0.2 - 0.12 * ease(Math.sin(Math.min(1, t / 0.9) * Math.PI))), -0.22 + breathe(), -0.44), ha.set(-side * 0.35, 0.9, -0.35), 0.009, 'fist', dt, hb.set(side * 0.18, -0.55, 1)); once(0.45, () => A.play('punch', 0.3, 1.3)); } // bare hands: knuckles together
+    once(0.3, () => { A.play('metal', 0.35, 0.7); A.play('roll', 0.5, 1.5); }); for (let i = 0; i < 9; i++) once(0.42 + i * 0.15, () => A.play('metalfall', 0.1 + Math.random() * 0.1, 0.7 + i * 0.05)); once(1.85, () => A.play('metal', 0.3, 0.55)); if (t > 3.1 || g.z < R.zf + 0.15) g.done();
+  }
+  if (g.armed) { pivot.visible = true; W.hands ? poseHands() : poseWeapon(); g.slide = Math.min(1, g.slide + dt / 0.55); if (g.slide < 1) { const q = ease(g.slide); pivot.position.lerpVectors(g.p0, hc.copy(pivot.position), q); pivot.quaternion.copy(g.q0.clone().slerp(pivot.quaternion, q)); } updateArms(dt); }
+  S.render(R.scene, camera, now / 1000);
+}
+
+// time's up: the world slows down and you get one more. If it lands, the camera swings round to watch it
+function callTime(rdt, now) {
+  if (bail || !cineOk() || room.zen || driving) return endSession();
+  if (!finale) { finale = { t: 0 }; banner('Last hit!'); A.SFX.body(1.2); A.SFX.whoosh(true); return; }
+  finale.t += rdt; slowUntil = now + 60; if (finale.t > 2.6) endSession();
+}
+function wrapUp() { if (finale || state !== 'play') return; if (bail || !cineOk() || !lastP || driving) endSession(); else watch(lastP); }
+function watch(p) { finale = { t: 0, p, from: camera.position.clone(), q: camera.quaternion.clone(), a: Math.atan2(camera.position.z - p.z, camera.position.x - p.x), r: Math.min(2.1, Math.max(1.25, Math.hypot(camera.position.x - p.x, camera.position.z - p.z))) }; setHighlight(null); mouseHeld = false; $('hud').classList.add('hidden'); $('touch').classList.add('hidden'); A.SFX.body(1.4); }
+function watchCamera() {
+  const F = finale, k = ease(F.t / 1.7), [x1, x2, z1, z2] = room.bounds, a = F.a + 0.85 * k * (F.side ||= Math.random() < 0.5 ? -1 : 1), r = F.r * (1 - 0.18 * k), n = ease(F.t / 0.4);
+  hc.set(Math.max(x1, Math.min(x2, F.p.x + Math.cos(a) * r)), Math.max(floorY + 0.35, F.p.y + 0.42 - 0.2 * k), Math.max(z1, Math.min(z2, F.p.z + Math.sin(a) * r))); camera.position.copy(hc); camera.lookAt(F.p.x, F.p.y + 0.05, F.p.z); camera.position.lerpVectors(F.from, hc, n); camera.quaternion.copy(F.q.clone().slerp(camera.quaternion, n));
+  const fov = save.set.fov - 16 * n; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); } pivot.visible = false;
+}
+
+// then a slow walk through what you did, with the numbers coming up one at a time
+function startTour(rating) {
+  if (!cineOk() || !smashed || bail && isFinite(timeLeft) && !['zen', 'build'].includes(opts.gm) || opts.gm === 'clean') { tour = null; return Promise.resolve(); }
+  const all = I.mess(), every = Math.ceil(all.length / 260), mess = all.filter((_, i) => i % every === 0).concat(loose.map(l => [l.body.position.x, l.body.position.z, 5])), top = Object.entries(byKind).sort((a, b) => b[1] - a[1])[0];
+  const lines = [[smashed, smashed === 1 ? 'thing smashed' : 'things smashed']]; if (top && top[1] > 1 && top[1] < smashed) lines.push([top[1], `of them ${{ glass: 'glass', ceramic: 'china', electronics: 'electronics', wood: 'wooden', stone: 'stone', plastic: 'plastic', fabric: 'soft', paper: 'paper' }[top[0]] || top[0]}`]); if (!room.zen) { if (bestCombo > 2) lines.push([bestCombo, 'hits in your best combo']); lines.push([score, rating]); }
+  tour = { path: planTour({ bounds: room.bounds, obstacles: room.obstacles, mess, start: player }), i: 0, x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch, v: 0, t: 0, li: -1, lines, bob: 0 };
+  if (camera.fov !== save.set.fov) { camera.fov = save.set.fov; camera.updateProjectionMatrix(); } cine('', '', '', isTouch ? 'Tap to skip' : 'Click to skip'); return new Promise(done => { tour.done = done; });
+}
+function endTour() { if (!tour?.done) return; cineOff(); const d = tour.done; tour.done = null; d(); }
+function tourFrame(dt) { // keeps strolling quietly behind the score panel once the numbers are done
+  const T = tour, P = T.path; T.t += dt; const to = P[Math.min(T.i + 1, P.length - 1)], dx = to.x - T.x, dz = to.z - T.z, d = Math.hypot(dx, dz), last = T.i + 1 >= P.length - 1; if (d < 0.15 && !last) T.i++;
+  T.v += ((d > 0.1 ? Math.min(1.05, last ? d * 1.2 : 1.05) : 0) - T.v) * Math.min(1, dt * 2.5); if (d > 0.02) { T.x += dx / d * Math.min(d, T.v * dt); T.z += dz / d * Math.min(d, T.v * dt); }
+  const was = Math.floor(T.bob); T.bob += T.v * dt / 0.68; if (Math.floor(T.bob) !== was && T.done) A.SFX.step(STEP[opts.scene] || 'stone', ['glass', 'ceramic'].includes(I.near(T.x, T.z, 0.45)));
+  const L = to.look, yaw = L ? Math.atan2(T.x - L.x, T.z - L.z) : T.yaw + 0.25, pit = L ? Math.max(-0.75, -Math.atan2(1.25, Math.hypot(L.x - T.x, L.z - T.z))) : -0.2, k = 1 - Math.exp(-1.7 * dt); T.yaw += Math.atan2(Math.sin(yaw - T.yaw), Math.cos(yaw - T.yaw)) * k; T.pitch += (pit - T.pitch) * k;
+  camera.position.set(T.x, 1.55 + floorY + Math.sin(T.bob * Math.PI * 2) * 0.014, T.z); camera.rotation.set(T.pitch, T.yaw, Math.sin(T.bob * Math.PI) * 0.004);
+  if (!T.done) return; const li = Math.floor((T.t - 0.5) / 2); if (li >= T.lines.length) return endTour(); if (li < 0) return;
+  const [n, text] = T.lines[li], q = (T.t - 0.5) - li * 2; cine('', Math.round(n * (1 - Math.pow(1 - Math.min(1, q / 0.8), 3))).toLocaleString(), text, isTouch ? 'Tap to skip' : 'Click to skip'); if (q > 0.8 && T.li !== li) { T.li = li; A.play('thud', 0.35, 0.8); }
+}
+addEventListener('pointerdown', e => { if (gear) { const x = e.clientX / innerWidth; isTouch && gear.beat === 'rack' && (x < 0.33 || x > 0.67) ? gearPick(x < 0.33 ? -1 : 1) : gearNext(); } else if (tour?.done && tour.t > 0.4) endTour(); });
+addEventListener('keydown', e => { if (e.repeat) return; if (gear) { if (e.code === 'KeyA' || e.code === 'ArrowLeft') gearPick(-1); else if (e.code === 'KeyD' || e.code === 'ArrowRight') gearPick(1); else if (e.code === 'Space') { e.preventDefault(); gear.done(); } else if (e.code === 'Enter' || e.code === 'KeyE') gearNext(); } else if (tour?.done && ['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); endTour(); } });
+document.addEventListener('mousemove', e => { if (gear?.beat !== 'rack') return; gear.drag = (gear.drag || 0) + e.movementX; if (Math.abs(gear.drag) > 90) { gearPick(Math.sign(gear.drag)); gear.drag = 0; } });
+
+// ---------- the career: paid jobs, stars, upgrades
+let beforeJob = null, jobRes = null;
+const job = () => opts.gm === 'job' ? JOBS.find(j => j.id === opts.job) : null, up = id => job() ? save.career.up[id] || 0 : 0; // upgrades only count on jobs, so free-play scores stay fair
+const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+function startJob(j) { if (lockOf(save.career, j)) return; beforeJob ||= { gm: opts.gm, scene: opts.scene, weapon: opts.weapon, dark: opts.dark }; const w = j.weapon || (beforeJob.weapon === 'broom' ? 'bat' : beforeJob.weapon); Object.assign(opts, { gm: 'job', job: j.id, scene: j.scene, weapon: w, dark: !!j.dark }); startSession(true); }
+function leaveJob() { if (beforeJob) Object.assign(opts, beforeJob); beforeJob = null; }
+function renderCareer() {
+  const c = save.career, next = nextJob(c); $('careerCash').textContent = `$${c.cash.toLocaleString()} · ${totalStars(c)} of ${JOBS.length * 3} stars`;
+  $('jobList').innerHTML = JOBS.map((j, i) => { const lock = lockOf(c, j); return card(j === next, `<b>${lock ? '🔒 ' : ''}${i + 1}. ${j.name}</b><small>${j.client} · ${SCENES[j.scene].name} · ${j.time + 10 * (c.up.time || 0)} seconds</small>${lock ? `<small>${lock}</small>` : `<small>${j.goals.map((g, k) => `${k ? '☆' : '★'} ${g.text}`).join('<br>')}</small>`}<small class="best">${c.stars[j.id] ? starText(c.stars[j.id]) + ' · ' : ''}$${j.pay} a star</small>`, `data-j="${j.id}"`, !!lock); }).join('');
+  $('upList').innerHTML = UPGRADES.map(u => { const n = c.up[u.id] || 0, p = priceOf(c, u); return card(false, `<b>${u.name}</b><small>${u.desc}</small><small class="best">Level ${n} of ${u.cost.length} · ${p == null ? 'Complete' : `Buy for $${p}`}</small>`, `data-u="${u.id}"`, p == null || c.cash < p); }).join('');
+}
+function openCareer() { $('lobby').classList.add('hidden'); renderCareer(); $('career').classList.remove('hidden'); }
+$('careerBtn').onclick = openCareer;
+$('careerBack').onclick = () => { $('career').classList.add('hidden'); renderLobby(); $('lobby').classList.remove('hidden'); };
+$('jobList').onclick = e => { const b = e.target.closest('[data-j]'); if (b && !b.classList.contains('locked')) startJob(JOBS.find(j => j.id === b.dataset.j)); };
+$('upList').onclick = e => { const b = e.target.closest('[data-u]'); if (b && buy(save.career, b.dataset.u)) { persist(); A.SFX.coin(); renderCareer(); } };
+
+async function startSession(intro) {
+  finale = tour = lastP = jobRes = null; bail = false; cineOff(); if (intro === true && !isTouch && !vr.on) lockMouse(); // ask while the click still counts
   A.initAudio(); A.setVolume(save.vol); A.setRoom(opts.scene);
   if (opts.scene === 'studio') { $('start').textContent = 'Loading…'; await Promise.race([headReady, new Promise(r => setTimeout(r, 20000))]); $('start').textContent = 'Start smashing'; }
   if (opts.mode === 'realistic' && modelsReady) { $('start').textContent = 'Loading…'; await modelsReady; $('start').textContent = 'Start smashing'; }
-  build(); if (S.realistic) { $('start').textContent = 'Loading…'; await settleLight(); $('start').textContent = 'Start smashing'; } startMic();
+  if (job()?.weapon) opts.weapon = job().weapon; build(); if (S.realistic) { $('start').textContent = 'Loading…'; await settleLight(); $('start').textContent = 'Start smashing'; } startMic();
+  if (intro === true && cineOk()) await entrance();
   Object.assign(player, { x: room.start.x, z: room.start.z, yaw: 0, pitch: -0.18 });
-  timeLeft = room.zen ? Infinity : opts.gm === 'targets' ? 90 : opts.gm === 'classic' ? SESSION : Infinity; document.body.classList.toggle('zen', !!room.zen);
+  timeLeft = room.zen ? Infinity : opts.gm === 'targets' ? 90 : opts.gm === 'classic' ? SESSION : job() ? job().time + 10 * up('time') : Infinity; document.body.classList.toggle('zen', !!room.zen);
   score = 0; smashed = 0; combo = 0; bestCombo = 0; rageMeter = 0; rageUntil = 0; byKind = {}; restocking = false; throws = 0;
   keys.KeyC = false; bod.effort = 0;
   elapsed = 0; figureDowned = false; targetsHit = 0; kick = 0; goldenAt = performance.now() + 8000;
@@ -2459,14 +2580,15 @@ async function startSession() {
   replay.start();
   mission = null; nextMission = performance.now() + 9000; $('mission').classList.add('hidden'); $('tut').classList.add('hidden'); tut = null;
   if (!save.tut || tutAgain) { tutAgain = false; startTut(); }
-  for (const id of ['modeScreen', 'lobby', 'end', 'pause', 'achScreen']) $(id).classList.add('hidden');
+  for (const id of ['modeScreen', 'lobby', 'end', 'pause', 'achScreen', 'career']) $(id).classList.add('hidden');
   $('hud').classList.remove('hidden'); if (isTouch) $('touch').classList.remove('hidden');
-  A.setMusicStyle(opts.gm === 'zen' || room.calm ? 'calm' : 'heavy'); A.setMusic(opts.music, true); A.startAmbience(room.amb); startStorm(); startStory(); disco = null; startDisco();
-  banner({ classic: 'Go!', zen: 'Relax', attack: 'Clear the room!', targets: 'Hit the targets!', build: 'Build it, then break it' }[opts.gm]);
+  A.setMusicStyle(opts.gm === 'zen' || room.calm ? 'calm' : 'heavy'); A.setMusic(opts.music, true); A.startAmbience(room.amb); startStorm(); startStory(); for (const [k, n] of Object.entries(job()?.stock || {})) ensure(k, n); disco = null; startDisco();
+  banner({ classic: 'Go!', zen: 'Relax', attack: 'Clear the room!', targets: 'Hit the targets!', build: 'Build it, then break it', job: job()?.name }[opts.gm]);
   $('palette').classList.toggle('hidden', opts.gm !== 'build'); if (W.tool === 'broom') spawnBin();
-  if (!isTouch && !vr.on) lockMouse();
+  if (!isTouch && !vr.on && !document.pointerLockElement) lockMouse();
 }
 function endSession() {
+  const J = job(), goals = story?.jobs; finale = null; if (camera.fov !== save.set.fov && !vr.on) { camera.fov = save.set.fov; camera.updateProjectionMatrix(); }
   if (vr.on) { setTimeout(() => { vrBanner(`Time! Score ${score.toLocaleString()}`, 5000); }, 50); setTimeout(() => { if (vr.on && state === 'end') startSession(); }, 6500); }
   state = 'end'; mouseHeld = false; dropHeld(); endStory(); stopMic(); pressSnd?.stop(); pressSnd = null; fireSnd?.stop(); fireSnd = null; stopSprinklers(); cityAlarms.forEach(a => a.sound?.stop()); cityAlarms = []; setHighlight(null); document.exitPointerLock?.(); A.SFX.buzzer(); A.setMusic(opts.music, false); A.stopAmbience();
   document.body.classList.remove('rage'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
@@ -2475,8 +2597,8 @@ function endSession() {
   if (tut) { tut = null; $('tut').classList.add('hidden'); } mission = null; $('mission').classList.add('hidden');
   const attack = opts.gm === 'attack', cleared = attack && remaining() === 0;
   const key = bestKey(opts.scene), list = save.best[key] || [], entry = { score, smashed, w: opts.weapon, d: Date.now(), time: cleared ? Math.round(elapsed * 10) / 10 : null };
-  if ((!attack || cleared) && !['build', 'clean'].includes(opts.gm)) { list.push(entry); list.sort((a, b) => attack ? a.time - b.time : b.score - a.score); save.best[key] = list.slice(0, 5); }
-  persist();
+  if ((!attack || cleared) && !['build', 'clean', 'job'].includes(opts.gm)) { list.push(entry); list.sort((a, b) => attack ? a.time - b.time : b.score - a.score); save.best[key] = list.slice(0, 5); }
+  const opened = J && !save.career.stars[J.id]; if (J) jobRes = settleJob(save.career, J, goals || [{}], score); persist();
   const fresh = Object.keys(WEAPONS).filter(k => unlocked(k) && !before.includes(k));
   if (siren) { siren.stop(); siren = null; } alarms.forEach(a => a.sound?.stop()); toolStop(); if (driving) exitCar(); museumAlarm?.sound?.stop(); breaches.forEach(b => { b.sound?.stop(); b.sound = null; }); cars.forEach(c => { c.alarm?.stop(); c.alarm = null; }); A.setRain(0); $('palette').classList.add('hidden');
   $('cleanBtn').classList.toggle('hidden', opts.gm === 'clean' || I.messy() < 12);
@@ -2487,13 +2609,16 @@ function endSession() {
   $('stats').innerHTML = stat('Score', score) + stat('Smashed', smashed) + stat('Best combo', 'x' + bestCombo) + stat('Throws', throws) +
     ['glass', 'ceramic', 'electronics', 'wood', 'stone', 'plastic', 'fabric', 'paper'].filter(k => byKind[k]).map(k => stat(k[0].toUpperCase() + k.slice(1), byKind[k])).join('');
   const rows = save.best[key] || [], rank = rows.indexOf(entry);
-  $('scores').innerHTML = `<div class="lbl">Your ${attack ? 'fastest clears' : 'top scores'}: ${SCENES[opts.scene].name}, ${GMODES[opts.gm].name} (${opts.mode})</div>` + (rows.length ? rows.map((e, i) =>
+  $('scores').innerHTML = `<div class="lbl">Your ${attack ? 'fastest clears' : 'top scores'}: ${SCENES[opts.scene].name}, ${GMODES[opts.gm]?.name || 'Clean-up'} (${opts.mode})</div>` + (rows.length ? rows.map((e, i) =>
     `<div class="score-row${i === rank ? ' me' : ''}"><span>${i + 1}.</span><span>${attack ? fmtTime(e.time) : e.score.toLocaleString()}</span><span>${e.smashed} smashed</span><span>${WEAPONS[e.w]?.name || ''}</span></div>`).join('') : '<div class="score-row"><span></span><span>No clears yet</span></div>');
-  $('replayBox').classList.add('hidden');
-  replay.stop().then(() => { if (state === 'end' && replay.best) { $('replayBox').classList.remove('hidden'); playReplay(); } });
-  $('unlocks').innerHTML = fresh.map(k => `<div class="unlock">Unlocked: ${WEAPONS[k].name}</div>`).join('');
+  if (opts.gm !== 'clean') { $('endTitle').textContent = "Time's up"; $('again').textContent = 'Smash again'; $('changeScene').textContent = 'Change room or weapon'; }
+  if (J) { const R = jobRes, C = save.career, all = JOBS.every(j => C.stars[j.id]), nx = R.stars ? nextJob(C) : null; $('endTitle').textContent = R.stars ? 'Job done' : 'Not this time'; $('rating').textContent = R.stars ? `${starText(R.stars)} Paid $${(R.wage + R.tip).toLocaleString()}` : `No pay: ${goals?.[0].text.toLowerCase() || 'the main goal'} was the job`;
+    $('scores').innerHTML = `<div class="lbl">${J.name}, for ${J.client}</div>` + (goals || []).map(g => { const ok = g.avoid ? !g.failed : g.done; return `<div class="score-row goal${ok ? ' me' : ''}"><span>${ok ? '★' : '☆'}</span><span>${g.text}</span></div>`; }).join('') + `<div class="score-row goal"><span></span><span>${R.wage ? `$${R.wage} for new stars, ` : ''}$${R.tip} tip. You have $${C.cash.toLocaleString()}${all && opened ? '. That was the whole board. Nobody left to hire you, for now' : ''}</span></div>`;
+    $('again').textContent = nx ? 'Next job' : 'Try again'; $('changeScene').textContent = 'Job board'; if (opened && R.stars) for (const s of Object.values(SCENES)) if (s.job === J.id) fresh.push(s); }
+  $('replayBox').classList.add('hidden'); const seen = startTour($('rating').textContent); seen.then(() => { if (state === 'end') $('end').classList.remove('hidden'); });
+  Promise.all([replay.stop(), seen]).then(() => { if (state === 'end' && replay.best) { $('replayBox').classList.remove('hidden'); playReplay(); } });
+  $('unlocks').innerHTML = fresh.map(k => `<div class="unlock">Unlocked: ${k.name ? 'the ' + k.name + ' room, open in free play' : WEAPONS[k].name}</div>`).join('');
   if (fresh.length) setTimeout(() => A.SFX.unlock(), 900);
-  $('end').classList.remove('hidden');
 }
 const fmtTime = t => t == null ? '-' : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 const bestKey = sc => opts.gm === 'classic' ? `${opts.mode}:${sc}` : `${opts.mode}:${sc}:${opts.gm}`;
@@ -2512,8 +2637,9 @@ function setPaused(p) {
   $('pause').classList.toggle('hidden', !p); p ? A.suspend() : A.resume();
 }
 function toLobby() {
+  leaveJob(); tour = null; cineOff();
   state = 'menu'; A.stopAmbience(); A.setMusic(opts.music, false);
-  for (const id of ['end', 'pause', 'hud', 'touch', 'modeScreen']) $(id).classList.add('hidden');
+  for (const id of ['end', 'pause', 'hud', 'touch', 'modeScreen', 'career']) $(id).classList.add('hidden');
   renderLobby(); $('lobby').classList.remove('hidden'); build();
 }
 
@@ -2528,7 +2654,8 @@ function renderLobby() {
   $('gmodes').innerHTML = Object.entries(GMODES).map(([k, m]) => card(k === opts.gm, `<b>${m.name}</b><small>${m.desc}</small>`, `data-g="${k}"`)).join('');
   $('scenes').innerHTML = Object.entries(SCENES).map(([k, s]) => { const b = save.best[bestKey(k)]?.[0];
     const best = b ? (opts.gm === 'attack' ? `Best: ${fmtTime(b.time)}` : `Best: ${b.score.toLocaleString()}`) : '';
-    return card(k === opts.scene, `<b>${save.done[k] ? '✓ ' : ''}${s.name}</b><small>${s.desc}</small>${best ? `<small class="best">${best}</small>` : ''}`, `data-s="${k}"`); }).join('');
+    const shut = s.job && !save.career.stars[s.job]; return card(k === opts.scene, `<b>${shut ? '🔒 ' : save.done[k] ? '✓ ' : ''}${s.name}</b><small>${s.desc}</small>${best ? `<small class="best">${best}</small>` : ''}`, `data-s="${k}"`, shut); }).join('');
+  { const c = save.career, n = nextJob(c); $('careerInfo').textContent = `${JOBS.filter(j => c.stars[j.id]).length} of ${JOBS.length} jobs done · ${totalStars(c)} stars · $${c.cash.toLocaleString()}${n ? ` · Next: ${n.name}` : ''}`; }
   $('weapons').innerHTML = Object.entries(WEAPONS).map(([k, w]) => { const ok = unlocked(k);
     return card(k === opts.weapon, `<b>${ok ? '' : '🔒 '}${w.name}</b><small>${ok ? w.desc : 'Unlock: ' + unlockText(w.unlock)}</small>`, `data-w="${k}"`, !ok); }).join('');
   $('qualityRow').classList.toggle('hidden', opts.mode !== 'realistic');
@@ -2549,7 +2676,7 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   opts.mode = b.dataset.mode; $('modeScreen').classList.add('hidden'); renderLobby(); $('lobby').classList.remove('hidden'); build();
   if (opts.mode === 'realistic') modelsReady = modelsReady || preloadItemModels().then(() => { if (state === 'menu' && opts.mode === 'realistic') build(); });
 });
-$('scenes').onclick = e => { const b = e.target.closest('.card'); if (!b) return; opts.scene = b.dataset.s; if (opts.scene === 'studio') opts.weapon = 'hands'; if (opts.scene === 'bowling') opts.weapon = 'bowling'; if (opts.scene === 'city' && opts.gm === 'classic') opts.gm = 'zen'; renderLobby(); build(); };
+$('scenes').onclick = e => { const b = e.target.closest('.card'); if (!b || b.classList.contains('locked')) return; opts.scene = b.dataset.s; if (opts.scene === 'studio') opts.weapon = 'hands'; if (opts.scene === 'bowling') opts.weapon = 'bowling'; if (opts.scene === 'city' && opts.gm === 'classic') opts.gm = 'zen'; renderLobby(); build(); };
 $('weapons').onclick = e => { const b = e.target.closest('.card'); if (!b || b.classList.contains('locked')) return; opts.weapon = b.dataset.w; renderLobby(); equip(opts.weapon); };
 $('words').value = save.words;
 $('words').oninput = () => { save.words = $('words').value.slice(0, 120); persist(); };
@@ -2593,13 +2720,13 @@ $('pet').onchange = e => { opts.pet = e.target.value; };
 $('season').onchange = e => { opts.season = e.target.value; build(); };
 $('music').onchange = e => { opts.music = e.target.checked; A.setMusic(opts.music, state === 'play'); };
 $('backMode').onclick = () => { $('lobby').classList.add('hidden'); renderMode(); };
-$('start').onclick = startSession;
-$('again').onclick = () => { if (opts.gm === 'clean') { opts.gm = cleanPrev.gm; opts.weapon = cleanPrev.weapon; } startSession(); };
+$('start').onclick = () => startSession(true);
+$('again').onclick = () => { if (opts.gm === 'clean') { opts.gm = cleanPrev.gm; opts.weapon = cleanPrev.weapon; } const n = job() && jobRes?.stars ? nextJob(save.career) : null; n ? startJob(n) : startSession(); };
 $('cleanBtn').onclick = () => cleanUp();
-$('changeScene').onclick = () => { if (opts.gm === 'clean') { opts.gm = cleanPrev.gm; opts.weapon = cleanPrev.weapon; } toLobby(); };
+$('changeScene').onclick = () => { if (opts.gm === 'clean') { opts.gm = cleanPrev.gm; opts.weapon = cleanPrev.weapon; } const j = job(); toLobby(); if (j) openCareer(); };
 $('changeLook').onclick = () => { toLobby(); $('lobby').classList.add('hidden'); renderMode(); };
 $('resume').onclick = () => { if (!isTouch) lockMouse(); setPaused(false); };
-$('quit').onclick = () => { setPaused(false); timeLeft = 0; };
+$('quit').onclick = () => { setPaused(false); bail = true; timeLeft = Math.min(timeLeft, 0); };
 $('photoBtn').onclick = () => $('photoInput').click();
 $('photoInput').onchange = e => {
   const f = e.target.files[0]; if (!f || !f.type.startsWith('image/')) return;
@@ -2626,7 +2753,7 @@ document.addEventListener('mousemove', e => {
 });
 $('c').addEventListener('contextmenu', e => e.preventDefault());
 $('c').addEventListener('mousedown', e => {
-  if (state !== 'play' || paused) return;
+  if (state !== 'play' || paused) return; if (!isTouch && !vr.on && !document.pointerLockElement) lockMouse();
   if (e.button === 0) { mouseHeld = true; startSwing(); } // with something in hand, this swings it
   if (e.button === 2) { if (grav) { gravDrop(); return; } if (held) { charging = true; chargeT = 0; } else grab(hlTarget || findGrabTarget()); } // hold right-click to power-throw
 });
@@ -2731,7 +2858,7 @@ let low = 0;
 const hc = new THREE.Vector3(), ha = new THREE.Vector3(), hb = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 // put both hands where they should be: on the handle, on what you carry, or up in a guard
 function updateArms(dt) {
-  if (!arms) return; arms.group.visible = pivot.visible && state === 'play'; if (!arms.group.visible) return;
+  if (!arms) return; arms.group.visible = pivot.visible && (state === 'play' || !!gear); if (!arms.group.visible) return;
   const b = Math.sin(player.bob) * (0.014 + 0.016 * bod.run), br = breathe(), t = swingT < 0 ? 0 : swingT, j = swingT >= 0 && W.hands && !held ? jab(t) : 0, nx = camera.aspect < 1 ? 0.13 : 0.24;
   const rest = side => { // hanging loose at your side, swinging a little as you walk
     const s = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, t) * Math.PI) : 0; hc.set(side * (0.31 + 0.05 * s), -0.36 + br - bod.dip * 0.3 + side * b * 0.6 + 0.06 * s, -0.5 + side * b + 0.08 * s); arms.hold(side, hc, ha.set(side * -0.35, 0.75, -0.55), 0.034, 'rest', dt); };
@@ -2770,10 +2897,12 @@ let last = performance.now(), orbit = 0, fpsT = 0, fpsN = 0;
 function frame(now) {
   if (!scene) return;
   const rdt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; // never negative, so shake and fades cannot blow up
-  const dt = now < freezeUntil ? 0 : rdt * (now < slowUntil ? 0.25 : 1) * (room.zen ? 0.6 : 1), t = now / 1000; // zen: everything falls and breaks slowly
+  if (gear) return gearFrame(rdt, now);
+  const dt = now < freezeUntil ? 0 : rdt * (finale?.p ? 0.13 : now < slowUntil ? 0.25 : 1) * (room.zen ? 0.6 : 1), t = now / 1000; // zen: everything falls and breaks slowly
   const playing = state === 'play' && !paused;
 
-  if (playing) {
+  if (playing && finale?.p) { finale.t += rdt; if (finale.t > 1.9) endSession(); }
+  else if (playing) {
     if (!tut) timeLeft -= rdt; // the clock waits while you learn
     if (driving) updateDriving(rdt); else if (vr.on) vrUpdate(rdt, now); else updatePlayer(rdt);
     updateCars(rdt, now); if (room.follow) { room.follow.x = player.x; room.follow.z = player.z; A.setRain(room.day ? room.day.rain : 0); }
@@ -2781,7 +2910,7 @@ function frame(now) {
     if (mouseHeld && swingT < 0) startSwing();
     if (swingT >= 0) {
       // holding the button pauses a weapon swing at the top to wind up a heavy hit
-      if (atk === 'swing' && !W.hands && !hitDone && swingT >= 0.16 && mouseHeld && swingHold < 0.75) swingHold += rdt; else swingT += dt / CW.speed;
+      if (atk === 'swing' && !W.hands && !hitDone && swingT >= 0.16 && mouseHeld && swingHold < 0.75) swingHold += rdt; else swingT += (finale ? rdt * 0.8 : dt) / CW.speed;
       if (!hitDone && swingT >= 0.4) { hitDone = true; recoil = 0; doHit(); if (recoil > 0) { bounce = recoil; jolt = recoil * (heavyNow ? 1.3 : 1) * (swType === 'left' ? -1 : 1); joltT = 0; } } if (swingT >= 1) { swingT = -1; swingHold = 0; }
     }
     recoil *= Math.pow(0.0008, rdt);
@@ -2796,7 +2925,7 @@ function frame(now) {
     if (fu) banner(fu === 'boss' ? 'Boss sculpture!' : 'New sculpture');
     if (!tut && now > goldenAt) { goldenAt = now + rand(14000, 22000); makeGolden(); }
     updateGolden(now, t);
-    if (opts.gm === 'attack') { elapsed += rdt; if (remaining() === 0) endSession(); }
+    if (opts.gm === 'attack') { elapsed += rdt; if (remaining() === 0) wrapUp(); }
     if (charging) chargeT += rdt;
     setHighlight(vr.on ? vrNearGrab() : held ? null : findGrabTarget());
     if (comboTimer > 0 && (comboTimer -= rdt) <= 0) combo = 0;
@@ -2806,7 +2935,7 @@ function frame(now) {
       restocking = true; banner('Restock!'); A.SFX.restock();
       setTimeout(() => { if (state === 'play') { if (room.restock) room.restock(); I.batch(room.pool, room.slots, batchSize()); if (Math.random() < 0.5) I.pyramid(room.slots); spawnPhotos(); applyWords(); } restocking = false; }, 700);
     }
-    if (timeLeft <= 0) endSession();
+    if (state === 'play' && (timeLeft <= 0 || finale && !finale.p)) callTime(rdt, now);
     // automatic quality: step down if it runs slow
     fpsT += rdt; fpsN++;
     if (fpsT > 3) { const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
@@ -2825,14 +2954,15 @@ function frame(now) {
       if (k >= 1) { scene.remove(o.m); o.m.material.dispose(); return false; } return true; });
     if (boomLight && boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity * Math.pow(0.002, rdt) - 1);
   }
-  if (state === 'play') {
+  if (state === 'play' && finale?.p) watchCamera();
+  else if (state === 'play') {
     if (!vr.on) { const m = save.set.shake ? 1 : 0, run = 1 + 0.7 * bod.run, sd = Math.sin(player.bob) * 0.013 * run * m, sw = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, swingT) * Math.PI) * m * (W.heavy ? 1.6 : 1) : 0; // the whole body goes into a swing
       camera.position.set(player.x + Math.cos(player.yaw) * sd, 1.65 - 0.68 * bod.crouch - bod.dip * m + floorY + (Math.sin(player.bob * 2) * 0.02 * run + breathe() * 0.6) * (m || 0.5) + poundY() + jumpY(), player.z - Math.sin(player.yaw) * sd);
       camera.rotation.set(player.pitch + (kick + (swType === 'over' ? -0.014 : swType === 'up' ? 0.014 : 0) * sw) * m, player.yaw + (swType === 'right' ? 0.012 : swType === 'left' ? -0.012 : 0) * sw, (bod.lean + Math.sin(player.bob) * 0.003 * run + (swType === 'right' ? 0.014 : swType === 'left' ? -0.014 : 0) * sw) * m);
       const fov = save.set.fov + 4.5 * bod.run * m; if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); } } pivot.visible = !driving && !vr.on;
     if (driving) cockpitCamera();
     kick *= Math.pow(0.0005, rdt);
-  } else if (!vr.on) {
+  } else if (tour) { pivot.visible = false; tourFrame(rdt); } else if (!vr.on) {
     orbit += rdt * 0.1; pivot.visible = false;
     const [bx1, bx2, bz1, bz2] = room.bounds, rx = (bx2 - bx1) * 0.32, rz = (bz2 - bz1) * 0.32;
     camera.position.set(Math.sin(orbit) * rx, 2.1, -1 + Math.cos(orbit) * rz); camera.lookAt(0, 0.9, -1.2);
@@ -3012,4 +3142,4 @@ $('vrBtn').onclick = () => enterVR();
 renderMode();
 opts.mode = 'stylized'; build(); opts.mode = null; // background behind the first screen
 renderer.setAnimationLoop(frame); // the same loop drives the screen and a VR headset
-window.__smash = { A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
+window.__smash = { get gear() { return gear; }, get finale() { return finale; }, get tour() { return tour; }, set timeLeft(v) { timeLeft = v; }, get story() { return story; }, startJob, openCareer, JOBS, endTour, SCENES, A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
