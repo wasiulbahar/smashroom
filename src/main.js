@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=35';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=35';
-import { planTour } from './tour.js?v=35';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=35';
-import { buildGear, SCENES } from './scenes.js?v=35';
-import { dentMesh, createItems, DEFS } from './items.js?v=35';
-import * as A from './audio.js?v=35';
-import { preloadItemModels, loading } from './models.js?v=35';
-import { createClayFigure, preloadClayBody } from './clay.js?v=35';
-import { makeArms, swingPose, turn } from './arms.js?v=35';
-import { createReplay } from './replay.js?v=35';
-import { clayBody } from './clay.js?v=35';
+import { blobTex } from './props.js?v=36';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=36';
+import { planTour } from './tour.js?v=36';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=36';
+import { buildGear, SCENES } from './scenes.js?v=36';
+import { dentMesh, createItems, DEFS } from './items.js?v=36';
+import * as A from './audio.js?v=36';
+import { preloadItemModels, loading } from './models.js?v=36';
+import { createClayFigure, preloadClayBody } from './clay.js?v=36';
+import { makeArms, swingPose, turn } from './arms.js?v=36';
+import { createReplay } from './replay.js?v=36';
+import { clayBody } from './clay.js?v=36';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -2781,6 +2781,15 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys[e.code] = false);
 
 let joyId = null, joyO = null, lookId = null, lookLast = null;
+// phones: play sideways without touching the phone's own rotation setting. Browsers only allow the turn in full screen, iPhones not at all
+const turned = on => document.body.classList.toggle('turned', on);
+async function rotateScreen() {
+  if (document.body.classList.contains('turned')) { screen.orientation.unlock(); turned(false); if (document.fullscreenElement) document.exitFullscreen(); return; }
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); turned(true); }
+  catch (_) { if (document.fullscreenElement) document.exitFullscreen(); toast('Turn your phone sideways, with its rotation lock off'); }
+}
+$('rotBtn').onclick = $('rotLobby').onclick = rotateScreen;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) turned(false); }); // left with the back gesture
 const tl = $('touch');
 tl.addEventListener('pointerdown', e => {
   const id = e.target.id; if (id && id.endsWith('Btn')) { vibrate(8); try { e.target.setPointerCapture(e.pointerId); } catch (_) {} } // the finger can slide off and the release still counts
@@ -2791,6 +2800,7 @@ tl.addEventListener('pointerdown', e => {
   if (id === 'poundBtn') { groundPound(); return; }
   if (id === 'crouchBtn') { keys.KeyC = !keys.KeyC; if (keys.KeyC && !save.ducked) { save.ducked = true; persist(); toast('Down low: easier to hit things on the floor. Tap Stand to get up'); } return; }
   if (id === 'viewBtn') { toggleView(); return; }
+  if (id === 'rotBtn') return; // turns on click: going full screen needs a finished tap
   if (e.clientX < innerWidth * 0.45 && joyId === null) { joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.classList.remove('hidden'); }
   else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
 });

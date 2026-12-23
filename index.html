@@ -123,7 +123,7 @@ body.zen #tr,body.zen #combo,body.zen #rage{display:none}
 #banner{position:absolute;left:0;right:0;top:26%;text-align:center;font-size:clamp(36px,8vw,72px);color:var(--yellow);text-shadow:4px 4px 0 var(--pink),7px 7px 0 var(--ink);opacity:0}
 #banner.show{animation:ban 1.2s ease-out}
 @keyframes ban{0%{opacity:0;transform:scale(2)}15%{opacity:1;transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
-#toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:15;background:var(--card);border:3px solid var(--ink);border-radius:10px;padding:6px 14px;font-size:14px;opacity:0;pointer-events:none}
+#toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:21;background:var(--card);border:3px solid var(--ink);border-radius:10px;padding:6px 14px;font-size:14px;opacity:0;pointer-events:none}
 #toast.show{animation:tst 3s ease-out}
 @keyframes tst{0%,85%{opacity:1}100%{opacity:0}}
 #pops{position:fixed;inset:0;pointer-events:none;z-index:11;font-family:Bungee,Impact,sans-serif}
@@ -197,7 +197,12 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 #intro{top:104px;padding:10px 14px}#introName{font-size:17px}#introText{font-size:14px}#hud:has(#intro:not(.hidden,.fade)) #jobs{display:none}#jobs{font-size:12px}#hud #combo{top:calc(50% + 50px);left:14px;right:auto;font-size:22px}}
 @media (pointer:coarse) and (max-height:500px){#tut,#intro{top:12px;width:min(420px,calc(100vw - 300px))}#mission{max-width:none;min-width:0;width:calc(100vw - 420px)}#rage{width:24vw;bottom:10px}#jobs{top:96px}#alert{top:106px;width:30vw}
 #minimap{width:92px;height:92px;top:12px;right:138px}#hud:has(#minimap:not(.hidden)) #mission{left:142px;transform:none;width:calc(100vw - 390px)}#hud:has(#heat:not(.hidden)) #jobs{top:156px}
-#smashBtn{bottom:16px}#grabBtn{bottom:124px}#throwBtn{bottom:148px;right:126px}#poundBtn{bottom:14px;right:128px}#crouchBtn{bottom:78px;right:128px}#viewBtn{bottom:14px;right:192px}#kickBtn{bottom:76px;right:192px}#toast{top:auto;bottom:80px}#hud #combo{top:auto;bottom:38px;left:50%;transform:translateX(-50%);white-space:nowrap}}
+#smashBtn{bottom:16px}#grabBtn{bottom:124px}#throwBtn{bottom:148px;right:126px}#poundBtn{bottom:14px;right:128px}#crouchBtn{bottom:78px;right:128px}#viewBtn{bottom:14px;right:192px}#kickBtn{bottom:76px;right:192px}#toast{top:auto;bottom:80px;max-width:42vw;box-sizing:border-box}#hud #combo{top:auto;bottom:38px;left:50%;transform:translateX(-50%);white-space:nowrap}}
+/* turn the screen sideways: offered upright, and again to go back if we did the turning */
+.rot{display:none}#rotBtn{top:14px;right:auto;left:130px;background:var(--teal)}
+@media (pointer:coarse) and (orientation:portrait){.rot{display:inline-block}}
+@media (max-width:420px){#tl .val,#tr .val{font-size:22px}#tr{padding-left:10px;padding-right:10px}}
+@media (pointer:coarse) and (orientation:landscape){.turned .rot{display:inline-block}#rotBtn{top:auto;bottom:10px;left:14px}}
 </style>
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -206,20 +211,20 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=35">
-<link rel="modulepreload" href="src/props.js?v=35">
-<link rel="modulepreload" href="src/career.js?v=35">
-<link rel="modulepreload" href="src/tour.js?v=35">
-<link rel="modulepreload" href="src/style.js?v=35">
-<link rel="modulepreload" href="src/scenes.js?v=35">
-<link rel="modulepreload" href="src/items.js?v=35">
-<link rel="modulepreload" href="src/audio.js?v=35">
-<link rel="modulepreload" href="src/models.js?v=35">
-<link rel="modulepreload" href="src/clay.js?v=35">
-<link rel="modulepreload" href="src/arms.js?v=35">
-<link rel="modulepreload" href="src/replay.js?v=35">
-<link rel="modulepreload" href="src/city.js?v=35">
-<link rel="modulepreload" href="src/surfaces.js?v=35">
+<link rel="modulepreload" href="src/main.js?v=36">
+<link rel="modulepreload" href="src/props.js?v=36">
+<link rel="modulepreload" href="src/career.js?v=36">
+<link rel="modulepreload" href="src/tour.js?v=36">
+<link rel="modulepreload" href="src/style.js?v=36">
+<link rel="modulepreload" href="src/scenes.js?v=36">
+<link rel="modulepreload" href="src/items.js?v=36">
+<link rel="modulepreload" href="src/audio.js?v=36">
+<link rel="modulepreload" href="src/models.js?v=36">
+<link rel="modulepreload" href="src/clay.js?v=36">
+<link rel="modulepreload" href="src/arms.js?v=36">
+<link rel="modulepreload" href="src/replay.js?v=36">
+<link rel="modulepreload" href="src/city.js?v=36">
+<link rel="modulepreload" href="src/surfaces.js?v=36">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -255,6 +260,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   <button class="tbtn sm hidden" id="viewBtn">View</button>
   <button class="tbtn hidden" id="kickBtn">Kick</button>
   <button class="tbtn" id="smashBtn">Smash</button>
+  <button class="tbtn sm rot" id="rotBtn">Rotate</button>
 </div>
 <div id="tut" class="hidden"><div class="lbl" id="tutStep"></div><div id="tutText"></div><button id="tutSkip">Press T to skip the tutorial</button></div>
 
@@ -328,7 +334,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
           <select id="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
         </label>
       </div>
-      <button class="btn alt hidden" id="vrBtn" title="Play in a VR headset such as Meta Quest">Enter VR</button><button class="btn alt hidden" id="installBtn">Install app</button><button class="btn" id="start">Start smashing</button>
+      <button class="btn alt hidden" id="vrBtn" title="Play in a VR headset such as Meta Quest">Enter VR</button><button class="btn alt hidden" id="installBtn">Install app</button><button class="btn alt rot" id="rotLobby">Rotate screen</button><button class="btn" id="start">Start smashing</button>
     </div>
     <div class="vols">
         <label>Volume <input type="range" class="vol" data-v="master" min="0" max="100"></label>
@@ -417,6 +423,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=35"></script>
+<script type="module" src="src/main.js?v=36"></script>
 </body>
 </html>
