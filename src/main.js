@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=33';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=33';
-import { planTour } from './tour.js?v=33';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=33';
-import { buildGear, SCENES } from './scenes.js?v=33';
-import { dentMesh, createItems, DEFS } from './items.js?v=33';
-import * as A from './audio.js?v=33';
-import { preloadItemModels } from './models.js?v=33';
-import { createClayFigure, preloadClayBody } from './clay.js?v=33';
-import { makeArms, swingPose, turn } from './arms.js?v=33';
-import { createReplay } from './replay.js?v=33';
-import { clayBody } from './clay.js?v=33';
+import { blobTex } from './props.js?v=34';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=34';
+import { planTour } from './tour.js?v=34';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=34';
+import { buildGear, SCENES } from './scenes.js?v=34';
+import { dentMesh, createItems, DEFS } from './items.js?v=34';
+import * as A from './audio.js?v=34';
+import { preloadItemModels, loading } from './models.js?v=34';
+import { createClayFigure, preloadClayBody } from './clay.js?v=34';
+import { makeArms, swingPose, turn } from './arms.js?v=34';
+import { createReplay } from './replay.js?v=34';
+import { clayBody } from './clay.js?v=34';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -73,7 +73,8 @@ const qualityFor = () => opts.mode !== 'realistic' ? 'medium' : opts.quality ===
 
 function disposeScene(sc) {
   if (!sc) return;
-  sc.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => m.dispose?.()); });
+  const drawn = t => { if (t?.userData?.redraw) t.dispose(); }; drawn(sc.background); // signs, skies and windows drawn for this room; photo textures are shared, so they stay
+  sc.traverse(o => { o.geometry?.dispose?.(); if (o.material) [].concat(o.material).forEach(m => { Object.values(m).forEach(drawn); m.dispose?.(); }); });
 }
 function build() {
   disposeScene(scene); S?.baked?.dispose(); S?.composer?.passes.forEach(p => p.dispose?.()); S?.composer?.dispose();
@@ -842,7 +843,8 @@ function resetHeat() { heat = 0; stars = 0; bustedAt = 0; busted = false; siren?
 function addHeat(n) { if (!room.heat || state !== 'play' || ['targets', 'build', 'clean'].includes(opts.gm)) return; heat = Math.min(100, heat + n); lastHeat = performance.now(); }
 function carAlarm(g) {
   if (alarms.some(a => a.g === g && a.until > performance.now())) return;
-  const c = room.cars[g], here = room, pos = { x: c.x, y: 0.9, z: c.z };
+  const c = room.cars[g], here = room; if (!c) return; // a late break from the room you just left
+  const pos = { x: c.x, y: 0.9, z: c.z };
   alarms.push({ g, until: performance.now() + 9000, sound: A.loopAt('alarm', pos, 0.55) });
   addHeat(8); popup('Car alarm!', { x: c.x, y: 1.8, z: c.z }, 'small'); emit('alarm');
   room.cars.forEach((o, g2) => { if (g2 !== g && Math.hypot(o.x - c.x, o.z - c.z) < 12) setTimeout(() => state === 'play' && room === here && carAlarm(g2), rand(600, 1500)); }); // the others nearby join in
@@ -2269,7 +2271,7 @@ const atP = (m, x, y, z) => { m.position.set(x, y, z); return m; };
 function storyUse() { return !!(story && story.def.use && story.def.use(story.d)); } // E does something special in some rooms
 Object.assign(STORIES, {
   warehouse: { intro: 'Unit 9, three in the morning. The insurance has paid out. None of this was ever here.',
-    jobs: [{ id: 'boxes', text: 'Smash 15 cardboard boxes', ev: 'break', need: 15, test: d => d.key === 'cardbox' }, { id: 'racks', text: 'Bring down 2 racks or tables', ev: 'collapse', need: 2 }, { id: 'lights', text: 'Smash 3 lights', ev: 'lamp', need: 3 }] },
+    jobs: [{ id: 'boxes', text: 'Smash 15 cardboard boxes', ev: 'break', need: 15, test: d => d.key === 'cardbox' }, { id: 'racks', text: 'Bring down 2 racks or tables', ev: 'collapse', need: 2 }, { id: 'lights', text: 'Smash 2 lights', ev: 'lamp', need: 2 }] },
   penthouse: { intro: 'Forty floors up, and the lift only goes down. He is away until Sunday.',
     jobs: [{ id: 'panes', text: 'Smash 4 panes of the glass wall', ev: 'break', need: 4, test: d => d.key === 'window' }, { id: 'wine', text: 'Break 10 bottles or wine glasses', ev: 'break', need: 10, test: d => d.key === 'bottle' || d.key === 'wineglass' }, { id: 'furn', text: 'Take apart 3 pieces of furniture', ev: 'collapse', need: 3 }] },
 });
@@ -2500,10 +2502,10 @@ function gearFrame(dt, now) {
     const key = g.list[g.sel], w = WEAPONS[key]; if (g.beat === 'rack') { cine(g.J?.weapon ? 'The client wants this one' : 'Pick your weapon', w.name, w.desc, g.list.length < 2 ? `${tap} to take it` : isTouch ? 'Tap the sides to choose, the middle to take it' : 'A and D or the mouse to choose · Click to take it'); if (t > (g.list.length < 2 ? 1.6 : 6)) gearNext(); }
     R.pegs.forEach((p, i) => { const on = i === g.sel, h = p.userData.home; p.position.x += (h.x + (on ? 0.12 : 0) - p.position.x) * Math.min(1, dt * 10); }); R.lamp.target.position.z += (R.pegs[g.sel].position.z - R.lamp.target.position.z) * Math.min(1, dt * 8);
     armRest(-1, dt); const peg = R.pegs[g.sel]; if (g.beat === 'rack') armRest(1, dt); else { camera.worldToLocal(hc.copy(peg.position)); hc.y -= 0.12; arms.hold(1, hc, ha.set(0, 1, 0), 0.024, 'reach', dt);
-      if (g.t > 0.3) { equip(key); peg.visible = false; peg.updateMatrixWorld(true); g.m0 = camera.matrixWorld.clone().invert().multiply(peg.matrixWorld); g.p0 = new THREE.Vector3(); g.q0 = new THREE.Quaternion(); g.m0.decompose(g.p0, g.q0, hb); g.p0.y -= 0.4 * hb.y; g.armed = true; g.slide = 0; swingT = -1; A.play('metalfall', 0.3, 1.2); A.play('scuff', 0.4, 0.9); arms.group.visible = true; gearBeat('door'); } }
+      if (g.t > 0.3) { equip(key); peg.visible = false; peg.updateMatrixWorld(true); g.m0 = camera.matrixWorld.clone().invert().multiply(peg.matrixWorld); g.p0 = new THREE.Vector3(); g.q0 = new THREE.Quaternion(); g.m0.decompose(g.p0, g.q0, hb); g.p0.y -= 0.4 * hb.y; g.armed = true; g.slide = 0; swingT = -1; A.play('keys', 0.35, 0.9); setTimeout(() => A.play('wood', 0.25, 1.2), 100); arms.group.visible = true; gearBeat('door'); } }
   } else { // the door rattles up, light pours in, and you walk out into it
     cine(...brief); const up = ease((t - 0.35) / 1.5); R.door.position.y = up * R.doorH * 0.985; R.day.intensity = R.dayMax * up; if (!g.armed) { for (const side of [-1, 1]) arms.hold(side, hc.set(side * (0.2 - 0.12 * ease(Math.sin(Math.min(1, t / 0.9) * Math.PI))), -0.22 + breathe(), -0.44), ha.set(-side * 0.35, 0.9, -0.35), 0.009, 'fist', dt, hb.set(side * 0.18, -0.55, 1)); once(0.45, () => A.play('punch', 0.3, 1.3)); } // bare hands: knuckles together
-    once(0.3, () => { A.play('metal', 0.35, 0.7); A.play('roll', 0.5, 1.5); }); for (let i = 0; i < 9; i++) once(0.42 + i * 0.15, () => A.play('metalfall', 0.1 + Math.random() * 0.1, 0.7 + i * 0.05)); once(1.85, () => A.play('metal', 0.3, 0.55)); if (t > 3.1 || g.z < R.zf + 0.15) g.done();
+    once(0.3, () => A.play('shutter', 0.6)); if (t > 3.1 || g.z < R.zf + 0.15) g.done();
   }
   if (g.armed) { pivot.visible = true; W.hands ? poseHands() : poseWeapon(); g.slide = Math.min(1, g.slide + dt / 0.55); if (g.slide < 1) { const q = ease(g.slide); pivot.position.lerpVectors(g.p0, hc.copy(pivot.position), q); pivot.quaternion.copy(g.q0.clone().slerp(pivot.quaternion, q)); } updateArms(dt); }
   S.render(R.scene, camera, now / 1000);
@@ -2566,7 +2568,7 @@ async function startSession(intro) {
   finale = tour = lastP = jobRes = null; bail = false; cineOff(); if (intro === true && !isTouch && !vr.on) lockMouse(); // ask while the click still counts
   A.initAudio(); A.setVolume(save.vol); A.setRoom(opts.scene);
   if (opts.scene === 'studio') { $('start').textContent = 'Loading…'; await Promise.race([headReady, new Promise(r => setTimeout(r, 20000))]); $('start').textContent = 'Start smashing'; }
-  if (opts.mode === 'realistic' && modelsReady) { $('start').textContent = 'Loading…'; await modelsReady; $('start').textContent = 'Start smashing'; }
+  if (opts.mode === 'realistic' && modelsReady) { const say = () => loading.n < loading.of && (['lobby', 'end', 'career'].forEach(id => $(id).classList.add('hidden')), 1) && cine('', `Loading ${Math.round(loading.n / loading.of * 100)}%`, 'Only the first time takes a while'), tick = setInterval(say, 200); say(); await modelsReady; clearInterval(tick); cineOff(); }
   if (job()?.weapon) opts.weapon = job().weapon; build(); if (S.realistic) { $('start').textContent = 'Loading…'; await settleLight(); $('start').textContent = 'Start smashing'; } startMic();
   if (intro === true && cineOk()) await entrance();
   Object.assign(player, { x: room.start.x, z: room.start.z, yaw: 0, pitch: -0.18 });

@@ -68,19 +68,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "old_tyre_nor_gl",
-      "uri": "textures/old_tyre_nor_gl_1k.jpg"
+      "uri": "textures/old_tyre_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "old_tyre_diff",
-      "uri": "textures/old_tyre_diff_1k.jpg"
+      "uri": "textures/old_tyre_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "old_tyre_rough",
-      "uri": "textures/old_tyre_arm_1k.jpg"
+      "uri": "textures/old_tyre_arm_1k.webp"
     }
   ],
   "accessors": [

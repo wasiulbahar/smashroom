@@ -105,19 +105,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_crate_01_nor_gl",
-      "uri": "textures/wooden_crate_01_nor_gl_1k.jpg"
+      "uri": "textures/wooden_crate_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_crate_01_diff",
-      "uri": "textures/wooden_crate_01_diff_1k.jpg"
+      "uri": "textures/wooden_crate_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_crate_01_metal-wooden_crate_01_rough",
-      "uri": "textures/wooden_crate_01_arm_1k.jpg"
+      "uri": "textures/wooden_crate_01_arm_1k.webp"
     }
   ],
   "accessors": [

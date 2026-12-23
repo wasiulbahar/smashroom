@@ -108,19 +108,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "fish_knife_nor_gl",
-      "uri": "textures/fish_knife_nor_gl_1k.jpg"
+      "uri": "textures/fish_knife_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "fish_knife_diff",
-      "uri": "textures/fish_knife_diff_1k.jpg"
+      "uri": "textures/fish_knife_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "fish_knife_metal-fish_knife_rough",
-      "uri": "textures/fish_knife_arm_1k.jpg"
+      "uri": "textures/fish_knife_arm_1k.webp"
     }
   ],
   "accessors": [

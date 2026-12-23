@@ -288,19 +288,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "tea_set_01_nor_gl",
-      "uri": "textures/tea_set_01_nor_gl_1k.jpg"
+      "uri": "textures/tea_set_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "tea_set_01_diff",
-      "uri": "textures/tea_set_01_diff_1k.jpg"
+      "uri": "textures/tea_set_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "tea_set_01_metal-tea_set_01_rough",
-      "uri": "textures/tea_set_01_arm_1k.jpg"
+      "uri": "textures/tea_set_01_arm_1k.webp"
     }
   ],
   "accessors": [

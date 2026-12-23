@@ -104,24 +104,24 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_electric_kettle_nor_gl",
-      "uri": "textures/vintage_electric_kettle_nor_gl_1k.jpg"
+      "uri": "textures/vintage_electric_kettle_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_electric_kettle_diff",
-      "uri": "textures/vintage_electric_kettle_diff_1k.jpg"
+      "uri": "textures/vintage_electric_kettle_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_electric_kettle_metal-vintage_electric_kettle_rough",
-      "uri": "textures/vintage_electric_kettle_arm_1k.jpg"
+      "uri": "textures/vintage_electric_kettle_arm_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_electric_kettle_diff-vintage_electric_kettle_alpha",
-      "uri": "textures/vintage_electric_kettle_diff_1k.jpg"
+      "uri": "textures/vintage_electric_kettle_diff_1k.webp"
     }
   ],
   "accessors": [

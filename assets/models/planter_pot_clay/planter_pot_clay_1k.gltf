@@ -68,19 +68,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "planter_pot_clay_nor_gl",
-      "uri": "textures/planter_pot_clay_nor_gl_1k.jpg"
+      "uri": "textures/planter_pot_clay_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "planter_pot_clay_diff",
-      "uri": "textures/planter_pot_clay_diff_1k.jpg"
+      "uri": "textures/planter_pot_clay_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "planter_pot_clay_rough",
-      "uri": "textures/planter_pot_clay_arm_1k.jpg"
+      "uri": "textures/planter_pot_clay_arm_1k.webp"
     }
   ],
   "accessors": [

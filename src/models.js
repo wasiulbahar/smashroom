@@ -25,7 +25,8 @@ export const ITEM_MODELS = {
   gascan: ['metal_jerrycan'], fork: ['fish_knife'],
 };
 const fileOf = spec => spec.split('#')[0];
-export const preloadItemModels = () => Promise.all([...new Set(Object.values(ITEM_MODELS).flat().map(fileOf))].map(loadModel));
+export const loading = { n: 0, of: 0 }; // how far along the item models are
+export const preloadItemModels = () => { const ids = [...new Set(Object.values(ITEM_MODELS).flat().map(fileOf))]; loading.of = ids.length; return Promise.all(ids.map(id => loadModel(id).then(() => { loading.n++; }))); };
 const pieces = new Map();
 function piece(spec) { // one item out of a set, keeping each part where it sits in the set
   if (pieces.has(spec)) return pieces.get(spec);

@@ -145,24 +145,24 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_grandfather_clock_01_nor_gl",
-      "uri": "textures/vintage_grandfather_clock_01_nor_gl_1k.jpg"
+      "uri": "textures/vintage_grandfather_clock_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_grandfather_clock_01_diff",
-      "uri": "textures/vintage_grandfather_clock_01_diff_1k.jpg"
+      "uri": "textures/vintage_grandfather_clock_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_grandfather_clock_01_metal-vintage_grandfather_clock_01_rough",
-      "uri": "textures/vintage_grandfather_clock_01_arm_1k.jpg"
+      "uri": "textures/vintage_grandfather_clock_01_arm_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "vintage_grandfather_clock_01_diff-vintage_grandfather_clock_01_alpha",
-      "uri": "textures/vintage_grandfather_clock_01_diff_1k.jpg"
+      "uri": "textures/vintage_grandfather_clock_01_diff_1k.webp"
     }
   ],
   "accessors": [

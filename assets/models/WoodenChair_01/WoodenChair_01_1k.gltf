@@ -67,19 +67,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WoodenChair_01_nor_gl",
-      "uri": "textures/WoodenChair_01_nor_gl_1k.jpg"
+      "uri": "textures/WoodenChair_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WoodenChair_01_diff",
-      "uri": "textures/WoodenChair_01_diff_1k.jpg"
+      "uri": "textures/WoodenChair_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WoodenChair_01_metallic-WoodenChair_01_roughness",
-      "uri": "textures/WoodenChair_01_arm_1k.jpg"
+      "uri": "textures/WoodenChair_01_arm_1k.webp"
     }
   ],
   "accessors": [

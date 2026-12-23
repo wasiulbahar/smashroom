@@ -187,19 +187,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "GothicCabinet_01_nor_gl",
-      "uri": "textures/GothicCabinet_01_nor_gl_1k.jpg"
+      "uri": "textures/GothicCabinet_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "GothicCabinet_01_diff",
-      "uri": "textures/GothicCabinet_01_diff_1k.jpg"
+      "uri": "textures/GothicCabinet_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "GothicCabinet_01_metallic-GothicCabinet_01_roughness",
-      "uri": "textures/GothicCabinet_01_arm_1k.jpg"
+      "uri": "textures/GothicCabinet_01_arm_1k.webp"
     }
   ],
   "accessors": [

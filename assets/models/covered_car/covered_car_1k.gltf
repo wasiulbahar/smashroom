@@ -223,19 +223,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "covered_car_nor_gl",
-      "uri": "textures/covered_car_nor_gl_1k.jpg"
+      "uri": "textures/covered_car_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "covered_car_diff",
-      "uri": "textures/covered_car_diff_1k.jpg"
+      "uri": "textures/covered_car_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "covered_car_metal-covered_car_rough",
-      "uri": "textures/covered_car_arm_1k.jpg"
+      "uri": "textures/covered_car_arm_1k.webp"
     }
   ],
   "accessors": [

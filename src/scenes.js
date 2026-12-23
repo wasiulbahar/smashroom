@@ -1,12 +1,12 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=33';
+import { canvasTex } from './style.js?v=34';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=33';
-import { loadModel, fitInto } from './models.js?v=33';
-import { sky, generate } from './surfaces.js?v=33';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=33';
+import { buildCity } from './city.js?v=34';
+import { loadModel, fitInto } from './models.js?v=34';
+import { sky, generate } from './surfaces.js?v=34';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=34';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -864,10 +864,10 @@ export const SCENES = {
       K.box(3.4, 0.16, 0.12, yellow, 5, 3.3, -6.92, { phys: false }); K.plane(3, 3.2, S.surface('corrug', 2, 2, 0xb8c0c8), 5, 1.6, -6.97); K.hung.push([5, -7, 3.6, 1.7, 3.4]);
       K.decal(spray('BAY 9', '#f4f1e8', 150), 2.6, 0.8, -5.4, 3.6, -6.98); K.decal(sign([['UNIT 9', 90, 150], ['DEAD STOCK', 60, 240], ['write-off, do not ship', 34, 310]], '#d8a818', '#17131c'), 2, 1.5, -7.48, 3.5, 8.6, Math.PI / 2);
       const line = new THREE.MeshBasicMaterial({ color: K.v(0x8a6a18, 0xe0a818) }); for (const x of [-1.5, 1.6]) K.plane(0.1, 15, line, x, 0.006, 2, 0, -Math.PI / 2);
-      for (const [x, z] of [[-3.4, -2.6], [3.4, -2.6], [0, 1.6], [-3.4, 6], [3.4, 6]]) K.bulb(x, 3.7, z, 0xdfeaff, K.v(20, 6), { cage: true, cord: 1, r: 0.09, dist: 12 });
+      for (const [x, z] of [[0, -3.2], [-3, 3.4], [3, 3.4]]) K.bulb(x, 3.7, z, 0xdfeaff, K.v(30, 8), { cage: true, cord: 1, r: 0.09, dist: 12 });
       K.light('spot', 0xe8f0ff, K.v(90, 26), 0, 4.8, 2.5, { target: [0, 0, -2], angle: 1.1, pen: 0.8, shadow: true }); K.hemi(0xdfe8ff, 0x3a3630, K.v(0.4, 0.9));
       K.floor([[-1.4, -4.2], [1.2, -4.6], [-5, 7.8], [5.4, 8.6], [1.8, 9.6], [-3.4, 0.6], [4.4, 1.6], [2.4, 0]]); K.dust(320, K.bounds, 4.5);
-      return { ...K, batch: 40, pool: ['cardbox', 'cardbox', 'cardbox', 'cardbox', 'papers', 'crate', 'crate', 'bottle', 'jar', 'vase', 'platestack', 'teddy', 'crt', 'microwave', 'printer', 'speaker', 'lamp', 'cinder', 'gascan', 'stool', 'clock', 'phone', 'mug'], start: { x: 0, z: 7 }, photoSpots: [[-1.6, -4.8, 0.2], [1.8, -4.8, -0.2]] };
+      return { ...K, batch: 40, pool: ['cardbox', 'cardbox', 'cardbox', 'cardbox', 'papers', 'crate', 'crate', 'bottle', 'jar', 'vase', 'platestack', 'teddy', 'crt', 'microwave', 'printer', 'speaker', 'cinder', 'gascan', 'stool', 'clock', 'phone', 'mug'], start: { x: 0, z: 7 }, photoSpots: [[-1.6, -4.8, 0.2], [1.8, -4.8, -0.2]] };
     },
   },
   penthouse: {
@@ -896,7 +896,7 @@ export const SCENES = {
       K.table(5.6, -2.2, 0.8, 3.2, 1.06, marble, dark, { solid: true }); K.shelf(7.15, -2.2, 3.6, 0.4, [0.9, 1.4, 1.9, 2.4], walnut, dark, 'z');
       for (const z of [-3.2, -2.2, -1.2]) K.item('stool', 4.7, 0, z, 0);
       // dining table, sideboard, busts on plinths, mirror, paintings
-      K.table(-3.2, 5, 3.2, 1.2, 0.77, walnut, dark); for (const x of [-4.2, -3.2, -2.2]) for (const s of [-1, 1]) K.item('chair', x, 0, 5 + s * 0.95, s > 0 ? Math.PI : 0);
+      K.table(-3.2, 5, 3.2, 1.2, 0.77, walnut, dark); for (const x of [-3.9, -2.5]) for (const s of [-1, 1]) K.item('chair', x, 0, 5 + s * 0.95, s > 0 ? Math.PI : 0);
       K.table(3.4, 6.2, 2.4, 0.6, 0.86, walnut, dark); K.shelf(-7.15, 1.6, 3, 0.4, [0.8, 1.4, 2], walnut, brass, 'z');
       for (const [x, z] of [[2.6, 2.2], [-6.4, -5.4], [6.5, 1.6]]) { K.box(0.5, 1, 0.5, marble, x, 0.5, z, { outline: true }); K.obstacles.push([x - 0.3, x + 0.3, z - 0.3, z + 0.3]); K.item('bust', x, 1, z, rand(-0.4, 0.4)); }
       K.fixed('mirror', 7.47, 1.7, 5, -Math.PI / 2, { w: 1.2, h: 1.6 }); for (const z of [3.4, 7]) K.fixed('portrait', -7.43, 1.9, z + 1.6, Math.PI / 2); K.fixed('fridge', 6.9, 0.9, 8.2, -Math.PI / 2); K.obstacles.push([6.5, 7.4, 7.8, 8.6]);
@@ -904,7 +904,7 @@ export const SCENES = {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 8, 40), brass); ring.rotation.x = Math.PI / 2; ring.position.set(0, 2.7, -2.4); scene.add(ring); S.outline(ring, 1.03); K.cyl(0.012, 0.9, brass, 0, 3.15, -2.4, { phys: false, outline: false }); for (let i = 0; i < 3; i++) { const bar = K.cyl(0.01, 1.24, brass, 0, 2.7, -2.4, { phys: false, outline: false }); bar.rotation.set(Math.PI / 2, 0, i * Math.PI / 3); }
       const candles = [], lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), lit); m.position.set(Math.cos(a) * 0.62, 2.76, -2.4 + Math.sin(a) * 0.62); scene.add(m); candles.push(m); }
       K.lamps.push({ meshes: candles, light: K.light('point', 0xffd9a0, K.v(9, 5), 0, 2.6, -2.4, { dist: 9 }), pos: new THREE.Vector3(0, 2.76, -2.4), r: 0.75 }); // one light for all six, so it costs no more than a bulb
-      for (const [x, z] of [[-3.2, 5], [3.4, 5.6]]) K.bulb(x, 2.4, z, 0xffdcae, K.v(7, 4), { cord: 0.9, r: 0.08, dist: 9 });
+      for (const [x, z] of [[-3.2, 5]]) K.bulb(x, 2.4, z, 0xffdcae, K.v(11, 5), { cord: 0.9, r: 0.08, dist: 9 });
       K.light('spot', 0xffe8cc, K.v(34, 18), 0, 3.5, 1, { target: [0, 0, -2], angle: 1.2, pen: 0.8, shadow: true }); K.light('point', 0xffc890, K.v(4, 3), 6.3, 2.6, -2.2, { dist: 6 }); K.hemi(0xfff0dc, 0x3a3440, K.v(0.4, 0.9));
       K.floor([[-1.6, 2.6], [1, 3.4], [5, 3.4], [-6, 7.8], [0.4, 7.6], [2.6, -5.6], [-2.4, -5.6]]);
       return { ...K, batch: 42, pool: ['wineglass', 'wineglass', 'wineglass', 'bottle', 'bottle', 'bottle', 'vase', 'vase', 'bust', 'plate', 'platestack', 'bowl', 'teapot', 'jug', 'fishbowl', 'lamp', 'frame', 'clock', 'laptop', 'tv', 'speaker', 'phone', 'pillow', 'papers', 'flowerpot'], start: { x: 0, z: 8.4 }, amb: 'apartment', photoSpots: [[-1.8, 3.4, 0.3], [1.8, 4, -0.3]] };

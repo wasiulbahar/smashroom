@@ -1,8 +1,8 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=33';
-import { itemModel, fitInto } from './models.js?v=33';
+import { canvasTex, grounded } from './style.js?v=34';
+import { itemModel, fitInto } from './models.js?v=34';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -279,7 +279,7 @@ export const DEFS = {
       const g = grp(ball(0.09, 0, -0.06, 0, 1, 1.12, 0.9), ball(0.062, 0, -0.06, 0.036, 1, 1.15, 0.8, l), ball(0.078, 0, 0.095, 0.005), ball(0.034, 0, 0.078, 0.07, 1.1, 0.85, 0.8, l), ball(0.01, 0, 0.09, 0.098, 1.3, 1, 1, k));
       for (const s of [-1, 1]) g.add(ball(0.028, s * 0.06, 0.16, 0, 1, 1, 0.6), ball(0.017, s * 0.06, 0.16, 0.012, 1, 1, 0.5, l), ball(0.0085, s * 0.028, 0.115, 0.074, 1, 1, 1, k), ball(0.035, s * 0.1, -0.02, 0.025, 1, 1.7, 1), ball(0.042, s * 0.062, -0.135, 0.075, 1, 1, 1.5), ball(0.028, s * 0.062, -0.135, 0.128, 1, 1, 0.4, l));
       return { mesh: mergeMesh(g), shape: boxS(0.1, 0.175, 0.085), halfH: 0.175 }; } },
-  cardbox: { kind: 'paper', hp: 2, pts: 12, mass: 0.7, bv: 8, size: 0.42, spots: ['floor', 'table'], colors: [0xb58a5a, 0xa87c4c],
+  cardbox: { kind: 'paper', hp: 1, pts: 12, mass: 0.7, bv: 8, size: 0.42, spots: ['floor', 'table'], colors: [0xb58a5a, 0xa87c4c],
     make: (M, c) => { const card = M('clay', c), tape = M('plastic', 0xcdb487), ink = M('clay', 0x4a3622); return { mesh: grp(m(bx(0.4, 0.3, 0.32), card), m(bx(0.052, 0.302, 0.322), tape), m(bx(0.402, 0.004, 0.003), ink, 0, 0.12, 0.16), m(bx(0.07, 0.07, 0.323), ink, 0.13, 0.05), m(bx(0.05, 0.05, 0.325), card, 0.13, 0.05)), shape: boxS(0.2, 0.15, 0.16), halfH: 0.15 }; } },
   papers: { kind: 'paper', hp: 1, pts: 12, mass: 0.8, bv: 3.4, size: 0.24, spots: SMALL, colors: [0xc4c0b6],
     make: (M, c) => { const g = new THREE.Group(); for (let i = 0; i < 6; i++) g.add(m(bx(0.21, 0.009, 0.29), M('clay', i % 3 ? c : 0xb4ae9e), rand(-0.006, 0.006), -0.0275 + i * 0.011, rand(-0.006, 0.006), 0, rand(-0.07, 0.07))); return { mesh: g, shape: boxS(0.105, 0.033, 0.145), halfH: 0.033 }; } },

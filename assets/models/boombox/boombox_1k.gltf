@@ -98,29 +98,29 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "boombox_nor_gl",
-      "uri": "textures/boombox_nor_gl_1k.jpg"
+      "uri": "textures/boombox_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "boombox_diff",
-      "uri": "textures/boombox_diff_1k.jpg"
+      "uri": "textures/boombox_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "boombox_metal-boombox_rough",
-      "uri": "textures/boombox_arm_1k.jpg"
+      "uri": "textures/boombox_arm_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "boombox_speakers_diff",
-      "uri": "textures/boombox_speakers_diff_1k.jpg"
+      "uri": "textures/boombox_speakers_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "boombox_speakers_metal-boombox_speakers_rough",
-      "uri": "textures/boombox_speakers_arm_1k.jpg"
+      "uri": "textures/boombox_speakers_arm_1k.webp"
     }
   ],
   "accessors": [

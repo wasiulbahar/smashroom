@@ -68,19 +68,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_stool_01_nor_gl",
-      "uri": "textures/wooden_stool_01_nor_gl_1k.jpg"
+      "uri": "textures/wooden_stool_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_stool_01_diff",
-      "uri": "textures/wooden_stool_01_diff_1k.jpg"
+      "uri": "textures/wooden_stool_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "wooden_stool_01_rough",
-      "uri": "textures/wooden_stool_01_rough_1k.jpg"
+      "uri": "textures/wooden_stool_01_rough_1k.webp"
     }
   ],
   "accessors": [

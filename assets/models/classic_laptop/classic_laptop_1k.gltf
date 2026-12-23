@@ -138,19 +138,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "classic_laptop_nor_gl",
-      "uri": "textures/classic_laptop_nor_gl_1k.jpg"
+      "uri": "textures/classic_laptop_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "classic_laptop_diff",
-      "uri": "textures/classic_laptop_diff_1k.jpg"
+      "uri": "textures/classic_laptop_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "classic_laptop_metal-classic_laptop_rough",
-      "uri": "textures/classic_laptop_arm_1k.jpg"
+      "uri": "textures/classic_laptop_arm_1k.webp"
     }
   ],
   "accessors": [

@@ -28,3 +28,4 @@ Sounds in this folder are CC0 (public domain).
 - meow, purr: 'Cat Purr & Meow' by Kerzoven, opengameart.org/content/cat-purr-meow, CC0
 - bark: 'Dog barking mono' by Brandon Morris, opengameart.org/content/dog-barking-mono, CC0
 - rip: made for this game from slices of the scuff recordings above; crumple: made for this game in code. Both CC0
+- shutter (roller door): made for this game by layering the metalfall, metal and roll recordings above. CC0

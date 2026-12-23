@@ -67,19 +67,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "metal_jerrycan_nor_gl",
-      "uri": "textures/metal_jerrycan_nor_gl_1k.jpg"
+      "uri": "textures/metal_jerrycan_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "metal_jerrycan_diff",
-      "uri": "textures/metal_jerrycan_diff_1k.jpg"
+      "uri": "textures/metal_jerrycan_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "metal_jerrycan_metal-metal_jerrycan_rough",
-      "uri": "textures/metal_jerrycan_arm_1k.jpg"
+      "uri": "textures/metal_jerrycan_arm_1k.webp"
     }
   ],
   "accessors": [

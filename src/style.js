@@ -7,9 +7,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=33';
+import { generate } from './surfaces.js?v=34';
 
-// Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.jpg), or `gen` for one made in code (surfaces.js).
+// Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
 export const SURF = {
   plywood: { id: 'plywood', color: 0x6c4f9e, m: 2.4 },
@@ -47,7 +47,7 @@ function base(id, kind) {
   const k = `${id}_${kind}`; if (texCache.has(k)) return texCache.get(k);
   let done; const wait = new Promise(r => { done = r; }); pending.add(wait);
   const fin = () => { t.userData.copies.forEach(c => { c.needsUpdate = true; }); t.userData.ok = true; pending.delete(wait); done(); };
-  const t = loader.load(`assets/textures/${k}.jpg`, fin, undefined, fin); t.userData = { copies: [] };
+  const t = loader.load(`assets/textures/${k}.webp`, fin, undefined, fin); t.userData = { copies: [] };
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (kind === 'diff') t.colorSpace = THREE.SRGBColorSpace;
   texCache.set(k, t); return t;
 }

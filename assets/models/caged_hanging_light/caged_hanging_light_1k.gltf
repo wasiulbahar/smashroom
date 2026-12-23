@@ -74,24 +74,24 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "caged_hanging_light_emissive",
-      "uri": "textures/caged_hanging_light_emissive_1k.jpg"
+      "uri": "textures/caged_hanging_light_emissive_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "caged_hanging_light_nor_gl",
-      "uri": "textures/caged_hanging_light_nor_gl_1k.jpg"
+      "uri": "textures/caged_hanging_light_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "caged_hanging_light_diff",
-      "uri": "textures/caged_hanging_light_diff_1k.jpg"
+      "uri": "textures/caged_hanging_light_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "caged_hanging_light_metal-caged_hanging_light_rough",
-      "uri": "textures/caged_hanging_light_arm_1k.jpg"
+      "uri": "textures/caged_hanging_light_arm_1k.webp"
     }
   ],
   "accessors": [

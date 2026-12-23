@@ -141,49 +141,49 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_nor_gl",
-      "uri": "textures/standing_picture_frame_01_nor_gl_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_diff",
-      "uri": "textures/standing_picture_frame_01_diff_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_metal-standing_picture_frame_01_rough",
-      "uri": "textures/standing_picture_frame_01_arm_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_arm_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_artwork_nor_gl",
-      "uri": "textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_artwork_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_artwork_diff",
-      "uri": "textures/standing_picture_frame_01_artwork_diff_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_artwork_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_artwork_rough",
-      "uri": "textures/standing_picture_frame_01_artwork_rough_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_artwork_rough_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_nor_gl.png",
-      "uri": "textures/standing_picture_frame_01_nor_gl_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_diff.png",
-      "uri": "textures/standing_picture_frame_01_diff_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "standing_picture_frame_01_metal.png-standing_picture_frame_01_rough.png",
-      "uri": "textures/standing_picture_frame_01_arm_1k.jpg"
+      "uri": "textures/standing_picture_frame_01_arm_1k.webp"
     }
   ],
   "accessors": [

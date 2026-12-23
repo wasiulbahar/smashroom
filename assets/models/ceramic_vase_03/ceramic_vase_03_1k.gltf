@@ -67,19 +67,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "ceramic_vase_03_nor_gl",
-      "uri": "textures/ceramic_vase_03_nor_gl_1k.jpg"
+      "uri": "textures/ceramic_vase_03_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "ceramic_vase_03_diff",
-      "uri": "textures/ceramic_vase_03_diff_1k.jpg"
+      "uri": "textures/ceramic_vase_03_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "ceramic_vase_03_rough",
-      "uri": "textures/ceramic_vase_03_rough_1k.jpg"
+      "uri": "textures/ceramic_vase_03_rough_1k.webp"
     }
   ],
   "accessors": [

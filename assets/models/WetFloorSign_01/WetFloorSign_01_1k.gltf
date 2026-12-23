@@ -67,19 +67,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WetFloorSign_01_nor_gl",
-      "uri": "textures/WetFloorSign_01_nor_gl_1k.jpg"
+      "uri": "textures/WetFloorSign_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WetFloorSign_01_diff",
-      "uri": "textures/WetFloorSign_01_diff_1k.jpg"
+      "uri": "textures/WetFloorSign_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "WetFloorSign_01_metallic-WetFloorSign_01_roughness",
-      "uri": "textures/WetFloorSign_01_arm_1k.jpg"
+      "uri": "textures/WetFloorSign_01_arm_1k.webp"
     }
   ],
   "accessors": [
