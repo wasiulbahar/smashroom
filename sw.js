@@ -2,7 +2,8 @@
 // (code, textures, sounds, models, the three.js and font CDNs) is served from cache once it has been loaded.
 const CACHE = 'smashroom-v1';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'manifest.webmanifest', 'assets/icons/icon-192.png']))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => caches.open(CACHE)).then(c => c.keys().then(ks => Promise.all(ks.filter(k => /\/assets\/(textures|models)\/.*\.jpg/.test(k.url)).map(k => c.delete(k))))) // the pictures are WebP now
+  .then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET' || r.headers.has('range')) return;
   const url = new URL(r.url), own = url.origin === location.origin;
