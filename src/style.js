@@ -7,8 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=40';
-import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=40';
+import { generate } from './surfaces.js?v=41';
+import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=41';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -69,7 +69,17 @@ const AO_GLSL = `#include <aomap_fragment>
     vec3 b = step( -0.03, hi ) * ( 0.5 * exp( -max( hi, 0.0 ) / 0.1 ) + 0.42 * exp( -max( hi, 0.0 ) / 0.6 ) ) * clamp( 0.62 + 0.62 * wn, 0.0, 1.0 );
     o = ( 1.0 - a.x ) * ( 1.0 - a.y ) * ( 1.0 - a.z ) * ( 1.0 - b.x ) * ( 1.0 - b.y ) * ( 1.0 - b.z );
     reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o; reflectedLight.directDiffuse *= mix( 1.0, o, 0.55 ); }`;
-function aoCompile(sh) { sh.uniforms.uAoLo = ROOM_AO.lo; sh.uniforms.uAoHi = ROOM_AO.hi; sh.fragmentShader = 'uniform vec3 uAoLo;\nuniform vec3 uAoHi;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', AO_GLSL); }
+// wear: smudges and hairline scratches in the shine of plain plastic, metal, paint and china, only when you are close
+let wearTex = null; const WEAR = `#include <roughnessmap_fragment>
+  #ifdef WEAR
+  { float near = 1.0 - smoothstep( 1.4, 4.5, vViewPosition.z ); if ( near > 0.0 ) { vec3 an = abs( vWn ); vec2 q = an.x > an.y && an.x > an.z ? vWp.zy : an.y > an.z ? vWp.xz : vWp.xy;
+    vec4 a = texture2D( uWear, q * 2.3 ), b = texture2D( uWear, q.yx * 0.71 + 0.37 ); roughnessFactor = clamp( roughnessFactor + near * ( ( a.r + b.r - 1.0 ) * 0.42 + a.g * 0.3 ), 0.03, 1.0 ); diffuseColor.rgb *= 1.0 + near * ( ( b.r - 0.5 ) * 0.14 + a.g * WEAR ); } }
+  #endif`;
+const wear = () => wearTex ||= (() => { const t = canvasTex(256, 256, (g, w) => { g.fillStyle = 'rgb(128,0,0)'; g.fillRect(0, 0, w, w); const R = Math.random; g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 260; i++) { const x = R() * w, y = R() * w, r = 6 + R() * 30, v = R() < 0.5 ? 255 : 0; for (const dx of [-w, 0, w]) for (const dy of [-w, 0, w]) { const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); q.addColorStop(0, `rgba(${v},0,0,.16)`); q.addColorStop(1, `rgba(${v},0,0,0)`); g.fillStyle = q; g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } }
+  g.globalCompositeOperation = 'lighter'; g.lineWidth = 0.7; for (let i = 0; i < 46; i++) { const x = R() * w, y = R() * w, a = R() * 6.3, l = 8 + R() * 50; g.strokeStyle = `rgba(0,255,0,${0.15 + R() * 0.5})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } }); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+function aoCompile(sh) { sh.uniforms.uWear = { value: wear() }; sh.vertexShader = '#ifdef WEAR\nvarying vec3 vWp, vWn;\n#endif\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef WEAR\nvWp = position; vWn = normal;\n#endif');
+  sh.fragmentShader = '#ifdef WEAR\nvarying vec3 vWp, vWn; uniform sampler2D uWear;\n#endif\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', WEAR); sh.uniforms.uAoLo = ROOM_AO.lo; sh.uniforms.uAoHi = ROOM_AO.hi; sh.fragmentShader = 'uniform vec3 uAoLo;\nuniform vec3 uAoHi;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', AO_GLSL); }
 export const grounded = m => { if (m && (m.isMeshStandardMaterial) && !m.userData.ao) { m.userData.ao = true; m.onBeforeCompile = aoCompile; } return m; };
 // glass without the costly see-through pass: clear when you look straight at it, mirror-like at a glancing angle, highlights at full strength
 function glassCompile(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
@@ -81,6 +91,7 @@ const grad = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.R
 grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
 const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x140d1f, side: THREE.BackSide });
 
+const WORN = { plastic: '0.10', electronics: '0.10', metal: '0.16', paint: '0.12', ceramic: '-0.06' }; // how much a scratch lightens it
 export const QUALITY = {
   low: { pr: 1, shadow: 1024, post: false, ssao: false, chunks: 160 },
   medium: { pr: 1.5, shadow: 1024, post: true, ssao: false, chunks: 260 },
@@ -172,12 +183,13 @@ export function makeStyle(name, renderer, quality) {
       else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.34, envMapIntensity: env * 1.15 });
       else if (kind === 'paint') m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: env });
       else if (kind === 'wood') { m = new THREE.MeshStandardMaterial({ color: o.map ? color : lift(color, 1.35), map: o.map || tex('kitchen_wood', 'diff', 1, 1), roughness: 0.62, envMapIntensity: env }); if (!o.map) { m.normalMap = tex('kitchen_wood', 'nor', 1, 1); m.normalScale.set(0.5, 0.5); } m.userData = { m: 0.9, grain: 'v' }; }
-      else if (kind === 'stone') { m = new THREE.MeshStandardMaterial({ color: lift(color, 3.4), map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), normalMap: tex('concrete_floor_damaged_01', 'nor', 0.5, 0.5), roughness: 0.92, envMapIntensity: env }); m.userData = { m: 2 }; }
+      else if (kind === 'stone') { m = new THREE.MeshStandardMaterial({ color: lift(color, 3.4).multiply(new THREE.Color(0.8, 1, 1.4)), map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), normalMap: tex('concrete_floor_damaged_01', 'nor', 0.5, 0.5), roughness: 0.92, envMapIntensity: env }); m.userData = { m: 2 }; }
       else if (kind === 'photo') m = new THREE.MeshStandardMaterial({ color, map: o.map || null, roughness: 0.55, envMapIntensity: env }); // printed or painted: lit like everything else
       else if (kind === 'clay') m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, envMapIntensity: env });
       else if (kind === 'fabric') { const w = generate('weave'); m = new THREE.MeshStandardMaterial({ color, map: w.diff, normalMap: w.nor, roughness: 0.95, envMapIntensity: env }); m.userData = { m: 0.35 }; }
       else m = new THREE.MeshStandardMaterial({ color, roughness: kind === 'electronics' ? 0.42 : 0.48, metalness: 0, envMapIntensity: env, map: o.map || null });
       if (kind !== 'glass') grounded(m);
+      if (quality !== 'low' && !o.map && WORN[kind]) m.defines = { ...m.defines, WEAR: WORN[kind] };
     }
     mats.set(key, m); return m;
   };

@@ -1,18 +1,20 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=40';
-import { itemModel, fitInto } from './models.js?v=40';
+import { canvasTex, grounded } from './style.js?v=41';
+import { itemModel, fitInto } from './models.js?v=41';
+import { softBox } from './props.js?v=41';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
+let fine = false; // close-up detail: softened edges, seams and rough breaks (Realistic, Medium and up)
 const V = (x, y, z) => new CANNON.Vec3(x, y, z);
 const cylS = (rt, rb, h, n = 10) => new CANNON.Cylinder(rt, rb, h, n);
 const boxS = (x, y, z) => new CANNON.Box(V(x, y, z));
 const lathe = (pts, seg = 18) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
 const cyl = (rt, rb, h, s = 18) => new THREE.CylinderGeometry(rt, rb, h, s);
-const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const bx = (w, h, d) => fine ? softBox(w, h, d, 0.008) : new THREE.BoxGeometry(w, h, d);
 function m(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; }
 // many parts into one mesh per material, so a detailed thing still draws fast
 function mergeMesh(root) { const by = new Map(), out = new THREE.Group(); root.updateMatrixWorld(true);
@@ -170,7 +172,7 @@ export const DEFS = {
   gem: { kind: 'glass', hp: 1, pts: 500, mass: 0.3, bv: 3, size: 0.16, spots: [], colors: [0xff3a6a, 0x3ad8ff, 0x7aff6a],
     make: (M, c) => { const g = grp(m(new THREE.OctahedronGeometry(0.08, 0), M('glass', c), 0, 0.08, 0)); g.children[0].scale.y = 1.3; return { mesh: g, shape: boxS(0.06, 0.08, 0.06), halfH: 0.08 }; } },
   till: { kind: 'electronics', hp: 3, pts: 120, mass: 6, bv: 7, size: 0.45, spots: [], colors: [0x2a2a30],
-    make: (M, c) => ({ mesh: grp(m(bx(0.42, 0.12, 0.36), M('plastic', c), 0, 0.06, 0), m(bx(0.34, 0.06, 0.3), M('metal', 0x8a8f96), 0, 0.15, 0.01), m(bx(0.26, 0.18, 0.03), M('screen', 0x1a3a2a), 0, 0.3, -0.12, -0.3)), shape: boxS(0.21, 0.13, 0.18), halfH: 0.13 }) },
+    make: (M, c) => ({ mesh: grp(m(bx(0.42, 0.12, 0.36), M('plastic', c), 0, 0.06, 0), m(bx(0.34, 0.06, 0.3), M('metal', 0x8a8f96), 0, 0.15, 0.01), m(bx(0.26, 0.18, 0.03), M('screen', 0x1a3a2a), 0, 0.3, -0.12, -0.3), ...(fine ? [m(bx(0.4, 0.004, 0.004), M('plastic', 0x050506), 0, 0.105, 0.18), m(slab(0.12, 0.018, 0.02, 0.006, 0.003), M('metal', 0xb8bcc4), 0, 0.055, 0.186), m(slab(0.29, 0.21, 0.02, 0.012, 0.004), M('plastic', c), 0, 0.299, -0.13, -0.3), mergeMesh(grp(...Array.from({ length: 20 }, (_, i) => m(slab(0.034, 0.012, 0.034, 0.005, 0.002, true), M('plastic', i % 5 === 4 ? 0xb03a2a : 0xe8e4d8), -0.1 + (i % 5) * 0.045, 0.186, 0.09 - (i / 5 | 0) * 0.045))))] : [])), shape: boxS(0.21, 0.13, 0.18), halfH: 0.13 }) },
   scrapcube: { kind: 'metal', hp: Infinity, pts: 10, mass: 25, bv: 99, size: 0.6, spots: [], colors: [0x6a6a70, 0x7a5a3a, 0x5a6a7a, 0x8a3a2a, 0x4a5a3a],
     make: (M, c, o) => { const s = o.s || 0.6, g = grp(m(bx(s, s * 0.9, s), M('metal', c))); // a compacted block: crumpled panels poking out of every face
       for (let i = 0; i < 9; i++) { const f = m(bx(s * rand(0.25, 0.6), s * rand(0.04, 0.1), s * 0.03), M('paint', pick([0xb3202a, 0x2a5ab3, 0xd9a22a, 0xe8e8ec, 0x2a8a4a, c])), rand(-s / 2.4, s / 2.4), rand(-s / 2.6, s / 2.6), (Math.random() < 0.5 ? -1 : 1) * s * 0.5); f.rotation.set(rand(-0.4, 0.4), Math.random() < 0.5 ? 0 : Math.PI / 2, rand(-0.6, 0.6)); g.add(f); }
@@ -301,6 +303,9 @@ export const DEFS = {
       q.add(m(bx(1.5, 0.12, 0.24), dark, 0, 0.94, 0.62), m(new THREE.TorusGeometry(0.15, 0.014, 8, 24), dark, 0.4, 1.06, 0.42, -0.4));
       q.add(m(slab(1.86, 0.2, 0.14, 0.06, 0.02), dark, 0, 0.42, 2.12), m(slab(1.86, 0.2, 0.14, 0.06, 0.02), dark, 0, 0.42, -2.12), m(bx(0.86, 0.13, 0.03), dark, 0, 0.67, 2.115), m(bx(0.44, 0.1, 0.012), M('plastic', 0xf0ecd8), 0, 0.43, 2.2), m(bx(0.44, 0.1, 0.012), M('plastic', 0xf0ecd8), 0, 0.62, -2.115), m(cyl(0.03, 0.03, 0.16, 12), trim, 0.55, 0.3, -2.14, Math.PI / 2));
       for (let k = 0; k < 3; k++) q.add(m(bx(0.84, 0.012, 0.02), trim, 0, 0.63 + k * 0.04, 2.13));
+      if (fine) { const gap = M('plastic', 0x08080a), ln = (w, h, d, x, y, z, rx = 0) => q.add(m(new THREE.BoxGeometry(w, h, d), gap, x, y, z, rx)); // panel gaps, handles and mirrors
+        for (const x of [-0.899, 0.899]) { ln(0.008, 0.5, 0.01, x, 0.62, 0.74); ln(0.008, 0.52, 0.01, x, 0.62, -0.2); ln(0.008, 0.4, 0.01, x, 0.69, -0.98); ln(0.008, 0.01, 1.48, x, 0.37, 0); for (const z of [-0.08, -0.84]) q.add(m(slab(0.13, 0.026, 0.026, 0.01, 0.004), trim, x * 1.01, 0.79, z, 0, Math.PI / 2)); q.add(m(slab(0.14, 0.1, 0.09, 0.03, 0.012), p, x * 1.09, 0.98, 0.66), m(new THREE.PlaneGeometry(0.11, 0.07), M('mirror', 0xffffff), x * 1.09, 0.98, 0.612, 0, Math.PI)); }
+        ln(1.6, 0.012, 0.012, 0, 0.888, 0.92); ln(1.6, 0.012, 0.012, 0, 0.898, -1.32); }
       for (const x of [-1, 1]) { for (const z of [0.7, -0.24, -0.98]) q.add(m(bx(0.006, 0.44, 0.012), dark, x * 0.9, 0.64, z)); for (const z of [-0.12, -0.86]) q.add(m(bx(0.022, 0.024, 0.13), trim, x * 0.905, 0.8, z)); q.add(m(bx(0.02, 0.05, 1.8), dark, x * 0.9, 0.36, 0)); }
       const tyre = lathe([[0.2, -0.1], [0.31, -0.11], [0.335, -0.095], [0.34, -0.06], [0.34, 0.06], [0.335, 0.095], [0.31, 0.11], [0.2, 0.1]], 32);
       for (const [x, z] of [[-0.82, 1.35], [0.82, 1.35], [-0.82, -1.35], [0.82, -1.35]]) { const o = Math.sign(x); q.add(m(tyre, dark, x, 0.34, z, 0, 0, Math.PI / 2), m(cyl(0.21, 0.21, 0.1, 28), M('metal', 0x3a3c40), x, 0.34, z, 0, 0, Math.PI / 2), m(new THREE.TorusGeometry(0.205, 0.016, 8, 32), trim, x + o * 0.095, 0.34, z, 0, Math.PI / 2), m(cyl(0.05, 0.05, 0.05, 16), trim, x + o * 0.085, 0.34, z, 0, 0, Math.PI / 2));
@@ -338,16 +343,34 @@ function collectTris(root) {
     m4.multiplyMatrices(inv, o.matrixWorld); n3.getNormalMatrix(m4);
     const cache = new Array(pos.count);
     const get = i => cache[i] || (cache[i] = (v.fromBufferAttribute(pos, i).applyMatrix4(m4), nor ? n.fromBufferAttribute(nor, i).applyMatrix3(n3).normalize() : n.set(0, 1, 0),
-      [v.x, v.y, v.z, n.x, n.y, n.z, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0]));
+      [v.x, v.y, v.z, n.x, n.y, n.z, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, 0, 0, 0]));
     const cnt = idx ? idx.count : pos.count, polys = [];
     for (let i = 0; i + 2 < cnt; i += 3) polys.push([get(idx ? idx.getX(i) : i), get(idx ? idx.getX(i + 1) : i + 1), get(idx ? idx.getX(i + 2) : i + 2)]);
     count += polys.length; out.push({ mat: Array.isArray(o.material) ? o.material[0] : o.material, polys });
   });
   return { parts: out, count };
 }
+// how a material breaks: [bumpiness and step as a share of the object's size, largest step in metres]. Cuts by a blade stay flat.
+const ROUGH = { stone: [0.07, 0.17, 0.12], ceramic: [0.035, 0.12, 0.05], wood: [0.11, 0.11, 0.07], glass: [0.014, 0.25, 0.12], paper: [0.05, 0.15, 0.08], fabric: [0.05, 0.15, 0.08], plastic: [0.035, 0.18, 0.1] };
+const hash = (x, y, z) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 - 1640531527); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1; };
+const lump = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k, l = (a, b, t) => a + (b - a) * t * t * (3 - 2 * t);
+  return l(l(l(hash(i, j, k), hash(i + 1, j, k), u), l(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v), l(l(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), l(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w); };
+// the bumps of one cut: the same place always gives the same bump, so both halves of a break still fit together
+function crack(n, kind, ext, grain) { const [a, e, top] = ROUGH[kind] || [0.025, 0.2, 0.12], wood = kind === 'wood', along = Math.abs(n[grain]), amp = Math.min(0.06, ext * a) * (wood ? 0.3 + along : 1), f = 1 / Math.min(0.12, ext * (wood ? 0.14 : 0.3)), o = Math.random() * 99, st = [f, f, f]; if (wood) st[grain] *= 0.1; // wood splinters along its grain
+  const at = q => q.of === st ? q.d : (q.of = st, q.d = amp * (0.65 * lump(q[0] * st[0] + o, q[1] * st[1], q[2] * st[2]) + 0.35 * lump(q[0] * st[0] * 2.9, q[1] * st[1] * 2.9 + o, q[2] * st[2] * 2.9))); // worked out once per point
+  return { n, at, e: Math.max(0.009, Math.min(top, ext * e)), push: q => { const d = at(q); q[8] += n[0] * d; q[9] += n[1] * d; q[10] += n[2] * d; return q; } }; }
+const far2 = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return Math.sqrt(x * x + y * y + z * z); }, mix = (a, b, t) => { const o = new Array(11); for (let k = 0; k < 11; k++) o[k] = a[k] + (b[k] - a[k]) * t; return o; };
+// split a broken face finely and bump every new point; a shared edge is always split the same way, so no gaps open up
+function roughen(a, b, c, k, out, deep = 0) {
+  const half = (p, q) => { if (deep > 4 || far2(p, q) <= k.e * 1.1) return null; const m = mix(p, q, 0.5), d = k.at(m) - (k.at(p) + k.at(q)) / 2; m[8] += k.n[0] * d; m[9] += k.n[1] * d; m[10] += k.n[2] * d; return m; };
+  const ab = half(a, b), bc = half(b, c), ca = half(c, a), go = (x, y, z) => roughen(x, y, z, k, out, deep + 1), n = !!ab + !!bc + !!ca;
+  if (!n) return out.push([a, b, c]); if (n === 3) { go(a, ab, ca); go(ab, b, bc); go(ca, bc, c); return go(ab, bc, ca); }
+  if (n === 1) { if (ab) { go(a, ab, c); return go(ab, b, c); } if (bc) { go(b, bc, a); return go(bc, c, a); } go(c, ca, b); return go(ca, a, b); }
+  if (!ab) { go(c, ca, bc); go(ca, a, b); return go(ca, b, bc); } if (!bc) { go(a, ab, ca); go(ab, b, c); return go(ab, c, ca); } go(b, bc, ab); go(bc, c, a); go(bc, a, ab);
+}
 // close the cut: join the cut edges into loops, sort outer edges from holes, and fill between them, so broken pieces are solid
-function capPolys(segs, pl, front, back) {
-  if (segs.length < 3 || segs.length > 700) return; const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 2e-5, left = segs.slice(), loops = [];
+function capPolys(segs, pl, front, back, k0) {
+  if (segs.length < 3 || segs.length > (k0 ? 1600 : 700)) return; const near = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 2e-5, left = segs.slice(), loops = [];
   while (left.length) { const [a, b] = left.pop(), loop = [a]; let end = b, open = false;
     while (!near(end, a)) { loop.push(end); const k = left.findIndex(q => near(q[0], end) || near(q[1], end)); if (k < 0) { open = true; break; } const q = left.splice(k, 1)[0]; end = near(q[0], end) ? q[1] : q[0]; }
     if (!open && loop.length > 2) loops.push(loop); }
@@ -355,11 +378,12 @@ function capPolys(segs, pl, front, back) {
   const flat = loops.map(l => { const p = l.map(q => new THREE.Vector2(q[0] * u.x + q[1] * u.y + q[2] * u.z, q[0] * w.x + q[1] * w.y + q[2] * w.z)); return { l, p, area: Math.abs(THREE.ShapeUtils.area(p)), holes: [] }; }).filter(f => f.area > 1e-8).sort((a, b) => b.area - a.area);
   const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if ((poly[i].y > pt.y) !== (poly[j].y > pt.y) && pt.x < (poly[j].x - poly[i].x) * (pt.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x) c = !c; return c; };
   const outer = []; flat.forEach((f, i) => { const around = flat.slice(0, i).filter(o => inside(f.p[0], o.p)); if (around.length % 2) around[around.length - 1].holes.push(f); else outer.push(f); });
+  if (k0) for (const f of flat) { const s = Math.sign(THREE.ShapeUtils.area(f.p)) * (outer.includes(f) ? 1 : -1), N = f.p.length, q = f.p.map(v => v.clone()); f.l.forEach((v, i) => { if (!v.sag) return; const a = q[(i + N - 1) % N], b = q[(i + 1) % N], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; f.p[i].x -= (b.y - a.y) / l * v.sag * s; f.p[i].y += (b.x - a.x) / l * v.sag * s; }); } // points added along a straight edge lean in by a hair, or the triangulator drops them
   for (const f of outer) { const all = [f, ...f.holes], pts = all.flatMap(o => o.l), xy = all.flatMap(o => o.p); let tris; try { tris = THREE.ShapeUtils.triangulateShape(f.p, f.holes.map(o => o.p)); } catch (e) { continue; }
-    for (const t of tris) for (const [side, s] of [[front, -1], [back, 1]]) { const v = t.map(k => [pts[k][0], pts[k][1], pts[k][2], n.x * s, n.y * s, n.z * s, xy[k].x * 2, xy[k].y * 2]); // make each triangle face outward
-        const cr = (xy[t[1]].x - xy[t[0]].x) * (xy[t[2]].y - xy[t[0]].y) - (xy[t[1]].y - xy[t[0]].y) * (xy[t[2]].x - xy[t[0]].x); if (cr * s < 0) v.reverse(); v.cap = true; side.push(v); } }
+    for (const t of tris) for (const [side, s] of [[front, -1], [back, 1]]) { const v = t.map(k => [pts[k][0], pts[k][1], pts[k][2], n.x * s, n.y * s, n.z * s, xy[k].x * 2, xy[k].y * 2, pts[k][8], pts[k][9], pts[k][10]]); // make each triangle face outward
+        const cr = (xy[t[1]].x - xy[t[0]].x) * (xy[t[2]].y - xy[t[0]].y) - (xy[t[1]].y - xy[t[0]].y) * (xy[t[2]].x - xy[t[0]].x); if (cr * s < 0) v.reverse(); v.cap = k0 || true; side.push(v); } }
 }
-function splitPoly(poly, pl, front, back, segs) {
+function splitPoly(poly, pl, front, back, segs, k) {
   const d = poly.map(q => q[0] * pl[0] + q[1] * pl[1] + q[2] * pl[2] - pl[3]);
   let pos = false, neg = false; for (const x of d) { if (x > 1e-6) pos = true; else if (x < -1e-6) neg = true; }
   if (!neg) return front.push(poly); if (!pos) return back.push(poly);
@@ -367,10 +391,14 @@ function splitPoly(poly, pl, front, back, segs) {
   for (let i = 0; i < poly.length; i++) {
     const j = (i + 1) % poly.length, a = poly[i], c = poly[j], da = d[i], dc = d[j];
     if (da >= 0) f.push(a); if (da <= 0) b.push(a);
-    if ((da > 0 && dc < 0) || (da < 0 && dc > 0)) { const t = da / (da - dc), mid = a.map((x, k) => x + (c[k] - x) * t); f.push(mid); b.push(mid); }
+    if ((da > 0 && dc < 0) || (da < 0 && dc > 0)) { const t = da / (da - dc), mid = mix(a, c, t); k?.push(mid); f.push(mid); b.push(mid); }
   }
-  const on = f.filter(q => b.includes(q)); if (on.length === 2) segs?.push(on);
-  if (poly.cap) f.cap = b.cap = true; if (f.length >= 3) front.push(f); if (b.length >= 3) back.push(b);
+  const on = f.filter(q => b.includes(q)); if (on.length === 2) { const [p, q] = on, L = k ? far2(p, q) : 0, n = k ? Math.min(60, Math.ceil(L / k.e)) : 1;
+    if (n > 1) { const add = []; for (let i = 1; i < n; i++) { const m = mix(p, q, i / n), d0 = k.at(m) - (k.at(p) * (n - i) + k.at(q) * i) / n; m[8] += k.n[0] * d0; m[9] += k.n[1] * d0; m[10] += k.n[2] * d0; m.sag = L * 0.004 * i * (n - i) / (n * n); add.push(m); }
+      for (const w of [f, b]) { const i = w.indexOf(p), j = w.indexOf(q); if (j === i + 1) w.splice(j, 0, ...add); else if (i === j + 1) w.splice(i, 0, ...add.slice().reverse()); else if (j) w.push(...add.slice().reverse()); else w.push(...add); }
+      const all = [p, ...add, q]; for (let i = 0; i < n; i++) segs.push([all[i], all[i + 1]]);
+    } else segs?.push(on); }
+  if (poly.cap) f.cap = b.cap = poly.cap; if (f.length >= 3) front.push(f); if (b.length >= 3) back.push(b);
 }
 // returns [{ group, centroid (root-local), half, verts }]
 let _miniWin = null, _face = null;
@@ -383,7 +411,7 @@ function lanternFace() { if (_face) return _face; const c = document.createEleme
   for (const x of [32, 96]) { g.beginPath(); g.moveTo(x - 16, 40); g.lineTo(x, 14); g.lineTo(x + 16, 40); g.fill(); }
   g.beginPath(); g.moveTo(14, 58); for (let i = 0; i <= 8; i++) g.lineTo(14 + i * 12.5, i % 2 ? 72 : 60); g.lineTo(114, 64); g.quadraticCurveTo(64, 96, 14, 58); g.fill();
   _face = new THREE.CanvasTexture(c); _face.colorSpace = THREE.SRGBColorSpace; return _face; }
-function fracture(root, impact, nPlanes, ds, cut, inner) { // cut: one exact plane (a katana slice) instead of random ones
+function fracture(root, impact, nPlanes, ds, cut, inner, rough) { // cut: one exact plane (a katana slice) instead of random ones
   const { parts, count } = collectTris(root); if (!count) return [];
   if (count > 60000) nPlanes = Math.min(nPlanes, 2);
   const box = new THREE.Box3(); for (const part of parts) for (const poly of part.polys) for (const q of poly) box.expandByPoint(new THREE.Vector3(q[0], q[1], q[2]));
@@ -391,14 +419,15 @@ function fracture(root, impact, nPlanes, ds, cut, inner) { // cut: one exact pla
   // panes crack outward from where they were hit, right through their thickness; everything else splits every which way
   const dim = box.getSize(new THREE.Vector3()), thin = Math.min(dim.x, dim.y, dim.z), pane = !cut && thin < 0.05 && [dim.x, dim.y, dim.z].filter(q => q > 0.2).length === 2, ax = dim.x === thin ? 'x' : dim.y === thin ? 'y' : 'z', turn = rand(0, 3);
   if (pane) nPlanes = nPlanes < 3 ? 3 : 5;
+  const grain = dim.x > dim.y && dim.x > dim.z ? 0 : dim.y > dim.z ? 1 : 2; // rough: the kind of thing it is, and breaks come out bumpy
   let cells = [parts.map(q => q.polys)];
   for (let j = 0; j < nPlanes; j++) {
     const nrm = cut && j === 0 ? cut.clone().normalize() : new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), pt = cut && j === 0 ? at.clone() : at.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(ext * (j ? 0.3 : 0.06)));
     if (pane) { const a = turn + j * Math.PI / (nPlanes - 1) + rand(-0.2, 0.2), c = Math.cos(a), q = Math.sin(a); ax === 'x' ? nrm.set(rand(-0.1, 0.1), c, q) : ax === 'y' ? nrm.set(c, rand(-0.1, 0.1), q) : nrm.set(c, q, rand(-0.1, 0.1)); nrm.normalize(); pt.copy(at); if (j === nPlanes - 1) pt.addScaledVector(nrm, ext * rand(0.25, 0.4)); }
-    const pl = [nrm.x, nrm.y, nrm.z, nrm.dot(pt)], next = [];
+    const pl = [nrm.x, nrm.y, nrm.z, nrm.dot(pt)], next = [], k0 = rough && count < 30000 ? crack(pl, rough, ext, grain) : null;
     for (const cell of cells) {
       const f = cell.map(() => []), b = cell.map(() => []);
-      cell.forEach((polys, k) => { const segs = []; for (const poly of polys) splitPoly(poly, pl, f[k], b[k], segs); if (segs.length) capPolys(segs, pl, f[k], b[k]); });
+      cell.forEach((polys, k) => { const segs = []; for (const poly of polys) splitPoly(poly, pl, f[k], b[k], segs, k0); if (segs.length) capPolys(segs, pl, f[k], b[k], k0); });
       if (f.some(x => x.length)) next.push(f); if (b.some(x => x.length)) next.push(b);
     }
     cells = next;
@@ -412,7 +441,12 @@ function fracture(root, impact, nPlanes, ds, cut, inner) { // cut: one exact pla
     const group = new THREE.Group();
     cell.forEach((all, k) => { for (const cap of [false, true]) {
       const polys = all.filter(q => !!q.cap === cap); if (!polys.length) continue; const P = [], N = [], U = [];
-      for (const poly of polys) for (let i = 1; i + 1 < poly.length; i++) for (const q of [poly[0], poly[i], poly[i + 1]]) { P.push(q[0] - c.x, q[1] - c.y, q[2] - c.z); N.push(q[3], q[4], q[5]); U.push(q[6], q[7]); }
+      const put = (q, n) => { P.push(q[0] + q[8] - c.x, q[1] + q[9] - c.y, q[2] + q[10] - c.z); n ? N.push(n.x, n.y, n.z) : N.push(q[3], q[4], q[5]); U.push(q[6], q[7]); };
+      for (const poly of polys) { const L = poly.length, tris = [];
+        if (rough && L > 4) { const m = poly[0].map((_, i) => poly.reduce((a, q) => a + q[i], 0) / L); poly.forEach((q, i) => tris.push([m, q, poly[(i + 1) % L]])); } else for (let i = 1; i + 1 < L; i++) tris.push([poly[0], poly[i], poly[i + 1]]);
+        if (!cap || !poly.cap.at) { for (const t of tris) for (const q of t) put(q); continue; }
+        const bits = []; for (const t of tris) roughen(...t, poly.cap, bits);
+        for (const t of bits) { const [a, b, d] = t, X = q => q[0] + q[8], Y = q => q[1] + q[9], Z = q => q[2] + q[10], ax = X(a), ay = Y(a), az = Z(a), ux = X(b) - ax, uy = Y(b) - ay, uz = Z(b) - az, vx = X(d) - ax, vy = Y(d) - ay, vz = Z(d) - az, n = { x: uy * vz - uz * vy, y: uz * vx - ux * vz, z: ux * vy - uy * vx }, l = Math.hypot(n.x, n.y, n.z) || 1; n.x /= l; n.y /= l; n.z /= l; for (const q of t) put(q, n); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
       const mesh = new THREE.Mesh(g, cap && inner || ds(parts[k].mat)); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh);
     } });
@@ -442,7 +476,8 @@ export function dentMesh(o, at, dir, r, depth) {
 
 export function createItems({ scene, world, S, onBreak, onClink }) {
   const dsCache = new Map(); // fragments are open shells, so their materials draw both sides
-  const ds = mat => { if (mat.side === THREE.DoubleSide) return mat; let c = dsCache.get(mat); if (!c) { c = mat.clone(); c.side = THREE.DoubleSide; c.onBeforeCompile = mat.onBeforeCompile; dsCache.set(mat, c); } return c; };
+  const ds = mat => { if (mat.side === THREE.DoubleSide) return mat; let c = dsCache.get(mat); if (!c) { c = mat.clone(); if (mat.defines) c.defines = { ...mat.defines }; c.side = THREE.DoubleSide; c.onBeforeCompile = mat.onBeforeCompile; dsCache.set(mat, c); } return c; };
+  fine = S.realistic && S.quality !== 'low';
   const api = { list: [], chunks: [], sparks: [], queue: [], photo: null, DEFS };
   const M = S.mat;
   // what things look like where they broke: raw clay under the glaze, pale fresh wood, the green edge of glass
@@ -519,7 +554,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     let ext = -Infinity; root.traverse(o => { if (!o.isMesh || o.userData.ol || o.userData.hl) return; const p = o.geometry.attributes.position, mm = inv.clone().multiply(o.matrixWorld); for (let i = 0; i < p.count; i += p.count > 6000 ? 3 : 1) ext = Math.max(ext, t.fromBufferAttribute(p, i).applyMatrix4(mm).dot(n)); }); // how far the real surface reaches that way
     const out = new THREE.Vector3(sg(l.x) * h.x, sg(l.y) * h.y, sg(l.z) * h.z), W = ext - c.dot(n), pt = new THREE.Vector3(); let fr = null, d = k * W, big = Math.max(h.x, h.y, h.z);
     for (let i = 0; i < 3; i++) { // cut deeper if it only shaved a sliver, shallower if it took too much
-      pt.copy(c).addScaledVector(out, (W - d) / out.dot(n)); let f; try { f = fracture(root, pt.clone(), 1, ds, n, INNER[it.def.kind]?.(it.color)); } catch (e) { return false; }
+      pt.copy(c).addScaledVector(out, (W - d) / out.dot(n)); let f; try { f = fracture(root, pt.clone(), 1, ds, n, INNER[it.def.kind]?.(it.color), fine && it.def.kind); } catch (e) { return false; }
       const s = f[1] && Math.max(f[1].half.x, f[1].half.y, f[1].half.z) / big; if (f.length === 2 && s < 0.6) { fr = f; break; } d *= f.length < 2 ? 1.7 : 0.6; f.forEach(x => x.group.traverse(m => m.geometry?.dispose()));
     } if (!fr) return false;
     const g = new THREE.Group(), q = root.getWorldQuaternion(new THREE.Quaternion()), sc = root.getWorldScale(new THREE.Vector3()), tone = root.userData; g.position.copy(root.position); g.quaternion.copy(root.quaternion); g.scale.copy(root.scale); g.userData = tone;
@@ -581,10 +616,12 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
 
   const shardMax = () => S.Q.chunks;
   function trim() { while (api.chunks.length > shardMax()) { let i = api.chunks.findIndex(c => c.body.sleepState === 2); const c = api.chunks.splice(Math.max(0, i), 1)[0]; world.removeBody(c.body); if (settle(c)) continue; scene.remove(c.mesh); if (c.own) c.mesh.traverse(o => o.geometry && o.geometry.dispose()); } }
+  // crumbs come in a few uneven shapes instead of one perfect one
+  const jag = C => C.geos ||= [0, 1, 2].map(k => { const g = C.geo.index ? C.geo.toNonIndexed() : C.geo.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], q = v.map(x => Math.round(x * 50)), j = a => 1 + 0.38 * hash(q[0] + k * 57 + a * 13, q[1], q[2]); p.setXYZ(i, v[0] * j(1), v[1] * j(2), v[2] * j(3)); } g.computeVertexNormals(); return g; });
   api.shard = (kind, s, color, p, base, dir, force, spread, map) => {
     const C = SHARD[kind] || SHARD.electronics;
     const mat = kind === 'photo' && map ? M('photo', 0xffffff, { map }) : M(MAT[kind] || kind, color);
-    const mesh = new THREE.Mesh(C.geo, mat); mesh.scale.setScalar(s); mesh.castShadow = true; scene.add(mesh);
+    const mesh = new THREE.Mesh(fine && kind !== 'clay' && kind !== 'photo' ? pick(jag(C)) : C.geo, mat); mesh.scale.setScalar(s); mesh.castShadow = true; scene.add(mesh);
     const [x, y, z] = C.he(s);
     const body = new CANNON.Body({ mass: Math.max(0.02, s * s * s * 40), shape: boxS(x, y, z),
       position: V(p.x + rand(-0.3, 0.3) * spread, p.y + rand(0, 0.4) * spread, p.z + rand(-0.3, 0.3) * spread) });
@@ -612,7 +649,7 @@ export function createItems({ scene, world, S, onBreak, onClink }) {
     try {
       root.updateMatrixWorld(true);
       const hitW = hitPoint ? hitPoint.clone() : new THREE.Vector3(p.x - dir.x * d.size * 0.3, p.y, p.z - dir.z * d.size * 0.3);
-      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky || SOFT[d.kind] ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert()), INNER[d.kind]?.(it.color)).slice(0, MAXFR[S.quality] || 10);
+      const frags = fracture(root, root.worldToLocal(hitW.clone()), cut ? 1 : (d.size > 0.45 ? 4 : 3) - (S.quality === 'low' ? 1 : 0) - (chunky || SOFT[d.kind] ? 1 : 0), ds, cut && cut.clone().transformDirection(root.matrixWorld.clone().invert()), INNER[d.kind]?.(it.color), fine && !cut && d.kind).slice(0, MAXFR[S.quality] || 10);
       const total = frags.reduce((a, f) => a + f.half.x * f.half.y * f.half.z, 0) || 1, q = root.getWorldQuaternion(new THREE.Quaternion()), sc = root.getWorldScale(new THREE.Vector3());
       for (const f of frags) {
         const w = root.localToWorld(f.centroid.clone()), out = w.clone().sub(hitW), dist = out.length() || 0.01; out.multiplyScalar(1 / dist);

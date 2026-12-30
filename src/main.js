@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=40';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=40';
-import { planTour } from './tour.js?v=40';
-import { makeTraffic } from './traffic.js?v=40';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=40';
-import { buildGear, SCENES } from './scenes.js?v=40';
-import { WET, makeFlame } from './firewater.js?v=40';
-import { dentMesh, createItems, DEFS } from './items.js?v=40';
-import * as A from './audio.js?v=40';
-import { preloadItemModels, loading } from './models.js?v=40';
-import { createClayFigure, preloadClayBody } from './clay.js?v=40';
-import { makeArms, swingPose, turn } from './arms.js?v=40';
-import { createReplay } from './replay.js?v=40';
-import { clayBody } from './clay.js?v=40';
+import { blobTex, softBox } from './props.js?v=41';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=41';
+import { planTour } from './tour.js?v=41';
+import { makeTraffic } from './traffic.js?v=41';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=41';
+import { buildGear, SCENES } from './scenes.js?v=41';
+import { WET, makeFlame } from './firewater.js?v=41';
+import { dentMesh, createItems, DEFS } from './items.js?v=41';
+import * as A from './audio.js?v=41';
+import { preloadItemModels, loading } from './models.js?v=41';
+import { createClayFigure, preloadClayBody } from './clay.js?v=41';
+import { makeArms, swingPose, turn } from './arms.js?v=41';
+import { createReplay } from './replay.js?v=41';
+import { clayBody } from './clay.js?v=41';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -140,7 +140,7 @@ function spawnPhotos() {
 // ---------- weapons
 function buildWeapon(key) {
   const g = new THREE.Group(), add = (geo, kind, c, y, x = 0, z = 0) => { const m = new THREE.Mesh(geo, S.mat(kind, c)); m.position.set(x, y, z); g.add(m); return m; };
-  const C = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s), B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const C = (rt, rb, h, s = 12) => new THREE.CylinderGeometry(rt, rb, h, s), B = (w, h, d) => S.realistic ? softBox(w, h, d, 0.005) : new THREE.BoxGeometry(w, h, d);
   if (key === 'bat') { add(new THREE.LatheGeometry([[0, 0], [0.026, 0.002], [0.031, 0.012], [0.03, 0.022], [0.017, 0.036], [0.0145, 0.06], [0.0145, 0.2], [0.017, 0.34], [0.024, 0.48], [0.031, 0.6], [0.0335, 0.7], [0.0335, 0.8], [0.031, 0.835], [0.022, 0.855], [0, 0.862]].map(q => new THREE.Vector2(...q)), 28).translate(0, -0.43, 0), 'wood', 0xffdca8, 0.43); for (let i = 0; i < 15; i++) { const w = add(new THREE.TorusGeometry(0.0152, 0.0034, 6, 16), 'fabric', 0x1c1c20, 0.055 + i * 0.0105); w.rotation.x = Math.PI / 2 + 0.12; } }
   if (key === 'hammer') { add(C(0.016, 0.019, 0.88, 16), 'wood', 0xf0c890, 0.44); for (const [r1, r2, l, x] of [[0.055, 0.055, 0.17, 0], [0.055, 0.045, 0.03, 0.1], [0.045, 0.055, 0.03, -0.1]]) add(C(r1, r2, l, 8), 'metal', 0x6a7078, 0.84, x).rotation.z = Math.PI / 2; add(C(0.021, 0.021, 0.13, 12), 'plastic', 0x26262a, 0.76); add(C(0.021, 0.021, 0.2, 14), 'plastic', 0x1c1c20, 0.1); }
   if (key === 'crowbar') { add(C(0.016, 0.016, 0.78, 8), 'paint', 0xe0342f, 0.39); add(new THREE.TorusGeometry(0.05, 0.016, 8, 12, Math.PI), 'paint', 0xe0342f, 0.78, 0.05); add(B(0.04, 0.05, 0.02), 'metal', 0x59606e, 0); }
@@ -631,6 +631,9 @@ function markNear(p, type, size, color) {
 // ---------- scoring helpers
 function startRage() { rageMeter = 0; rageUntil = performance.now() + 8000 + 2000 * up('rage'); banner('Rage mode'); A.SFX.rage(); slowUntil = performance.now() + 400; document.body.classList.add('rage'); }
 function addScore(n, p, cls) { if (state !== 'play' || room.zen) return; /* the zen garden keeps no score */ if (performance.now() < frenzyUntil) n *= 2; score += n; replay.mark(n); popup('+' + n, p, cls); }
+// the game's display: only touch the page when something changed
+let shown = 0; const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, put = (id, v) => { const e = $(id); if (e.textContent !== String(v)) e.textContent = v; };
+function hitMark(big) { if (vr.on) return; const b = $('cross').firstElementChild; b.style.filter = big ? 'sepia(1) saturate(9) hue-rotate(-8deg)' : ''; b.animate([{ opacity: 1, transform: `rotate(45deg) scale(${big ? 1.35 : 1})` }, { opacity: 0, transform: 'rotate(45deg) scale(.75)' }], big ? 340 : 200); } // four ticks round the aim point: white for a hit, gold for a break
 function popup(text, p, cls = '') {
   v1.set(p.x, p.y + 0.15, p.z).project(camera); if (v1.z > 1) return;
   const el = document.createElement('div'); el.className = 'pop ' + cls; el.textContent = text;
@@ -1197,11 +1200,18 @@ function carMesh(color, type = 'sedan') {
     return [...by.values()].map(({ mat, geos }) => new THREE.Mesh(mergeGeometries(geos.map(x => x.index ? x.toNonIndexed() : x), false), mat));
   };
   const pane = (w, h, x, y, z, ry, rx) => { const p = DEFS.carglass.make(M, 0x9fb7c4, { w, h }).mesh; p.position.set(x, y, z); p.rotation.set(rx, ry, 0); g.add(p); glass.push(p); };
-  const B = new THREE.Group(), paint = M('paint', color), dark = M('plastic', 0x15151a), box = (w, h, d, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; B.add(m); return m; };
-  const wheel = (r, wd, x, z) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wd, 20), dark); m.position.set(x, r, z); m.rotation.z = Math.PI / 2; B.add(m); const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, wd + 0.02, 14), M('metal', 0xb8bcc4)); hub.position.copy(m.position); hub.rotation.z = Math.PI / 2; B.add(hub); };
+  const B = new THREE.Group(), paint = M('paint', color), dark = M('plastic', 0x15151a), fine = S.realistic && S.quality !== 'low', box = (w, h, d, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(fine ? softBox(w, h, d, 0.05) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = rx; B.add(m); return m; };
+  const wheel = (r, wd, x, z) => { if (fine) { // a tyre with round shoulders, a rim and five spokes
+      const T = new THREE.Group(), at = (geo, mat, px = 0, py = 0, rz = 0) => { const q = new THREE.Mesh(geo, mat); q.position.set(px, py, 0); q.rotation.z = rz; T.add(q); return q; }, a = wd / 2, alloy = M('metal', 0xb8bcc4);
+      at(new THREE.LatheGeometry([[0.62, -a * 0.8], [0.9, -a], [0.97, -a * 0.86], [1, -a * 0.6], [1, a * 0.6], [0.97, a * 0.86], [0.9, a], [0.62, a * 0.8]].map(([q, y]) => new THREE.Vector2(q * r, y)), 20), dark, 0, 0, Math.PI / 2); at(new THREE.CylinderGeometry(r * 0.62, r * 0.62, wd * 0.5, 16), dark, 0, 0, Math.PI / 2);
+      for (const s of [-1, 1]) { at(new THREE.TorusGeometry(r * 0.6, r * 0.045, 5, 20), alloy, s * a * 0.82).rotation.set(0, Math.PI / 2, 0); at(new THREE.CylinderGeometry(r * 0.15, r * 0.15, 0.03, 10), alloy, s * a * 0.8, 0, Math.PI / 2); for (let k = 0; k < 5; k++) { const t = k / 5 * 6.283, q = at(new THREE.BoxGeometry(0.025, r * 0.52, r * 0.17), alloy, s * a * 0.72); q.rotation.set(t, 0, 0); q.position.y = Math.cos(t) * r * 0.33; q.position.z = Math.sin(t) * r * 0.33; } }
+      T.position.set(x, r, z); B.add(T); return; }
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wd, 20), dark); m.position.set(x, r, z); m.rotation.z = Math.PI / 2; B.add(m); const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, wd + 0.02, 14), M('metal', 0xb8bcc4)); hub.position.copy(m.position); hub.rotation.z = Math.PI / 2; B.add(hub); };
+  const gap = (w, h, d, x, y, z) => { if (fine) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M('plastic', 0x08080a)); m.position.set(x, y, z); B.add(m); } }; // the thin dark line between two panels
   let lightAt;
   if (type === 'van') { // tall box van: big windscreen, sliding-door side, flat back
     box(1.94, 1.8, 4.7, paint, 0, 1.25, 0); box(1.98, 0.24, 0.16, dark, 0, 0.45, 2.38); box(1.98, 0.24, 0.16, dark, 0, 0.45, -2.38); box(1.4, 0.3, 0.04, dark, 0, 0.8, 2.36); box(0.02, 0.06, 1.3, dark, 0.98, 1.2, -0.6); box(0.02, 0.06, 1.3, dark, -0.98, 1.2, -0.6);
+    for (const s of [-1, 1]) { for (const z of [0.98, 2.1, 0.16, -1.42]) gap(0.008, 1.62, 0.012, s * 0.971, 1.22, z); gap(0.008, 0.012, 1.58, s * 0.971, 2.03, -0.63); gap(0.008, 0.014, 4.5, s * 0.972, 0.98, 0); gap(0.05, 0.05, 0.16, s * 0.985, 1.2, 1.2); if (fine) box(0.12, 0.26, 0.1, dark, s * 1.05, 1.62, 2.12); } gap(0.012, 1.6, 0.008, 0, 1.25, -2.352);
     for (const [x, z] of CAR_TYPES.van.wheels) wheel(0.37, 0.26, x, z);
     pane(1.72, 0.72, 0, 1.72, 2.37, 0, -0.12); pane(1.5, 0.5, 0, 1.75, -2.37, 0, 0);
     for (const s of [-1, 1]) { pane(0.9, 0.6, s * 0.98, 1.72, 1.55, Math.PI / 2, 0); pane(1.4, 0.45, s * 0.98, 1.78, -0.6, Math.PI / 2, 0); }
@@ -1209,6 +1219,7 @@ function carMesh(color, type = 'sedan') {
   } else if (type === 'truck') { // a cab in front of a tall box
     const T = CAR_TYPES.truck; box(2.04, 0.3, 6.3, dark, 0, 0.62, 0); box(2.1, 1.5, 1.7, paint, 0, 1.5, 2.3); box(2.24, 2.3, 4.3, M('paint', 0xe4e4e0), 0, 1.98, -1.0); box(2.27, 0.34, 4.32, paint, 0, 1.35, -1.0);
     box(2.1, 0.26, 0.16, dark, 0, 0.6, 3.18); box(1.5, 0.34, 0.04, dark, 0, 1.12, 3.16); box(2.1, 0.12, 0.1, M('metal', 0x9a9ea4), 0, 0.6, -3.2); for (const x of [-0.55, 0, 0.55]) box(0.03, 2.0, 0.03, dark, x, 1.95, -3.16);
+    for (const s of [-1, 1]) { for (const z of [1.62, 2.98]) gap(0.008, 1.3, 0.012, s * 1.051, 1.48, z); gap(0.05, 0.05, 0.16, s * 1.06, 1.4, 1.84); for (const z of [-2.4, -1.7, -1, -0.3, 0.4]) gap(0.008, 2.2, 0.02, s * 1.121, 1.98, z); }
     for (const [x, z] of T.wheels) wheel(T.r, 0.3, x, z);
     pane(1.86, 0.74, 0, 1.86, 3.17, 0, 0); for (const s of [-1, 1]) { pane(1.1, 0.62, s * 1.06, 1.9, 2.4, Math.PI / 2, 0); box(0.05, 0.3, 0.18, dark, s * 1.2, 1.9, 3.1); }
     lightAt = { fy: 0.9, fz: 3.17, fx: 0.82, ry: 0.78, rz: -3.19 };
@@ -1225,6 +1236,7 @@ function carMesh(color, type = 'sedan') {
   } else if (type === 'sports') { // low wedge with a small raked cabin and a rear wing
     box(1.94, 0.46, 4.3, paint, 0, 0.53, 0); box(1.8, 0.16, 1.2, paint, 0, 0.82, 1.4, -0.12); box(1.46, 0.34, 1.7, paint, 0, 0.96, -0.3); box(1.6, 0.05, 0.32, dark, 0, 1.02, -2.0); for (const s of [-1, 1]) box(0.05, 0.22, 0.12, dark, s * 0.6, 0.88, -2.0);
     box(1.96, 0.12, 0.14, dark, 0, 0.36, 2.14); box(1.96, 0.12, 0.14, dark, 0, 0.36, -2.14);
+    for (const s of [-1, 1]) { for (const z of [0.55, -0.72]) gap(0.008, 0.36, 0.01, s * 0.971, 0.55, z); gap(0.008, 0.01, 1.28, s * 0.971, 0.37, -0.085); gap(0.02, 0.09, 0.34, s * 0.965, 0.6, -1.0); if (fine) box(0.14, 0.09, 0.1, paint, s * 0.93, 0.93, 0.62); } gap(1.5, 0.008, 0.012, 0, 0.768, 0.8);
     for (const [x, z] of CAR_TYPES.sports.wheels) wheel(0.33, 0.3, x, z);
     pane(1.4, 0.48, 0, 1.0, 0.66, 0, -0.95); pane(1.3, 0.36, 0, 1.0, -1.2, 0, 0.8);
     for (const s of [-1, 1]) pane(1.25, 0.3, s * 0.74, 0.98, -0.3, Math.PI / 2, 0);
@@ -1457,6 +1469,34 @@ function ensureAvatar() {
   S.outline(avatar, 1.02); scene.add(avatar); return avatar;
 }
 function toggleView() { view = view === 'fp' ? 'tp' : 'fp'; if (view === 'tp') loadHuman(); save.view = view; persist(); toast(view === 'tp' ? 'Third person' : 'First person'); }
+// legs: they turn the way you walk, step in time with the ground, and each foot finds its own height
+const legs = { turn: 0, drop: 0, y: null, off: [0, 0], pace: {}, bones: null }, lq = [0, 1, 2, 3, 4].map(() => new THREE.Quaternion()), lv = [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Vector3());
+function turnBone(b, q) { b.parent.getWorldQuaternion(lq[0]); b.quaternion.premultiply(lq[1].copy(lq[0]).invert().multiply(q).multiply(lq[0])); b.updateWorldMatrix(false, true); } // q: a turn in world space
+function reach(up, knee, foot, to) { // two-bone leg: bend at the hip and knee until the ankle is at `to`, the sole keeps its angle
+  const [A, B, C, ab, ac, at, ax] = lv, sole = foot.getWorldQuaternion(lq[4]), cos = (a, b, c) => Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - c * c) / (2 * a * b))));
+  up.getWorldPosition(A); knee.getWorldPosition(B); foot.getWorldPosition(C); const l1 = A.distanceTo(B), l2 = B.distanceTo(C), d = Math.min(at.copy(to).sub(A).length(), (l1 + l2) * 0.999), d0 = A.distanceTo(C);
+  ab.copy(B).sub(A); ac.copy(C).sub(A); ax.crossVectors(ac, ab); if (ax.lengthSq() < 1e-8) return; ax.normalize();
+  const hip = cos(l1, d, l2) - cos(l1, d0, l2), bend = cos(l1, l2, d) - cos(l1, l2, d0);
+  turnBone(up, lq[2].setFromAxisAngle(ax, hip)); turnBone(knee, lq[2].setFromAxisAngle(ax, bend)); foot.getWorldPosition(C); turnBone(up, lq[2].setFromUnitVectors(ac.copy(C).sub(A).normalize(), at.normalize()));
+  foot.parent.getWorldQuaternion(lq[0]); foot.quaternion.copy(lq[0].invert().multiply(sole)); foot.updateWorldMatrix(false, true);
+}
+function measurePace() { // how fast each walk covers ground: the length of a stride over its time
+  const b = n => human.src.getObjectByName(n); legs.bones = { spine: b('Spine'), legs: [['LeftUpLeg', 'LeftLeg', 'LeftFoot'], ['RightUpLeg', 'RightLeg', 'RightFoot']].map(l => l.map(b)) };
+  human.src.position.set(0, 0, 0); human.src.rotation.set(0, 0, 0); const mx = human.mixer, p = lv[0];
+  for (const n of ['Walk', 'Run']) { const a = human.acts[n]; if (!a) continue; const T = a.getClip().duration; let lo = 9, hi = -9; mx.stopAllAction(); a.reset().play(); for (let i = 0; i < 24; i++) { a.time = i / 24 * T; mx.update(0); human.src.updateMatrixWorld(true); const z = legs.bones.legs[0][2].getWorldPosition(p).z; lo = Math.min(lo, z); hi = Math.max(hi, z); } legs.pace[n] = Math.max(0.3, 2 * (hi - lo) / T); }
+  mx.stopAllAction(); human.cur = null; for (const q of [legs.bones.spine, ...legs.bones.legs.flat()]) q.userData.pose = null;
+}
+function walkBody(a, y0, dt) {
+  if (!legs.bones) measurePace(); const s = Math.sin(player.yaw), c = Math.cos(player.yaw), fwd = -bod.vx * s - bod.vz * c, side = bod.vx * c - bod.vz * s, v = Math.hypot(fwd, side), ease = k => Math.min(1, dt * k);
+  let t = v > 0.3 ? -Math.atan2(side, fwd) : 0, back = false; if (Math.abs(t) > 1.75) { back = true; t -= Math.sign(t) * Math.PI; } legs.turn += (t * 0.85 - legs.turn) * ease(9);
+  const name = swingT >= 0 && human.acts.Punch ? 'Punch' : v > 0.35 ? v > 4.2 && !back ? 'Run' : 'Walk' : 'Idle'; humanPlay(name, name === 'Punch' ? 0.08 : 0.2); if (legs.pace[name]) human.cur.setEffectiveTimeScale((back ? -1 : 1) * Math.min(2.6, v / legs.pace[name]));
+  const mine = [legs.bones.spine, ...legs.bones.legs.flat()]; for (const b of mine) if (b.userData.pose) b.quaternion.copy(b.userData.pose); // the mixer only writes what changed, so give it back its own pose first
+  human.mixer.update(dt); for (const b of mine) (b.userData.pose ||= new THREE.Quaternion()).copy(b.quaternion); if (legs.y === null || Math.abs(legs.y - y0) > 0.6) legs.y = y0; legs.y += (y0 - legs.y) * ease(12);
+  a.position.set(player.x, legs.y, player.z); a.rotation.y = player.yaw + Math.PI + legs.turn; a.updateMatrixWorld(true); turnBone(legs.bones.spine, lq[2].setFromAxisAngle(UP, -legs.turn * 0.7));
+  const L = legs.bones.legs, want = L.map(([, , f], i) => { const p = f.getWorldPosition(new THREE.Vector3()); let g = y0; if (room.open) { const h = surfaceHit(new THREE.Vector3(p.x, y0 + 0.5, p.z), DOWN, 1); g = h ? Math.max(y0 - 0.32, Math.min(y0 + 0.32, h.point.y)) : y0; } legs.off[i] += (g - legs.y - legs.off[i]) * ease(16); return p; });
+  const low = Math.min(0, ...legs.off) - bod.crouch * 0.36; legs.drop += (low - legs.drop) * ease(12); a.position.y += legs.drop; a.updateMatrixWorld(true);
+  L.forEach((b, i) => { want[i].y += legs.off[i]; if (Math.abs(legs.off[i] - legs.drop) > 0.004) reach(...b, want[i]); });
+}
 const groundY = (x, z) => { const h = surfaceHit(new THREE.Vector3(x, 4, z), new THREE.Vector3(0, -1, 0), 6); return h ? h.point.y : 0; };
 function viewCamera(dt) {
   const tp = state === 'play' && !finale?.p && ((driving && view !== 'fp') || (!driving && view === 'tp'));
@@ -1470,8 +1510,7 @@ function viewCamera(dt) {
   // over the shoulder on foot: the character walks, the weapon swings in front of it
   const y0 = room.open ? groundY(player.x, player.z) : floorY, moving = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || Math.hypot(joy.x, joy.y) > 0.1;
   pivot.visible = false; // the character holds the weapon now
-  if (a && a === human.src) { a.position.set(player.x, y0, player.z); a.rotation.y = player.yaw + Math.PI; human.mixer.update(dt);
-    humanPlay(swingT >= 0 && human.acts.Punch ? 'Punch' : moving ? (keys.ShiftLeft ? 'Run' : 'Walk') : 'Idle', swingT >= 0 ? 0.08 : 0.2); }
+  if (a && a === human.src) walkBody(a, y0, dt);
   else if (a) { a.position.set(player.x, y0, player.z); a.rotation.y = player.yaw + Math.PI; const P = a.userData.parts, sw = moving ? Math.sin(player.bob) * 0.55 : 0;
     if (P.legL) P.legL.rotation.x = sw; if (P.legR) P.legR.rotation.x = -sw; if (P.armL) P.armL.rotation.set(-sw * 0.7, 0, -1.15); if (P.armR) P.armR.rotation.set(swingT >= 0 ? -1.4 + Math.sin(swingT * Math.PI) * 1.2 : sw * 0.7 - 0.25, 0, 1.15); } // the body comes in a T-pose: arms down by the sides
   const head = new THREE.Vector3(player.x, y0 + 1.62, player.z), f = camera.getWorldDirection(new THREE.Vector3()), r = new THREE.Vector3(-f.z, 0, f.x).normalize();
@@ -1628,7 +1667,7 @@ const volFire = () => S.realistic && !!S.composer && !vr.on; // flames with dept
 function ignite(tg, furn) {
   if (!tg || tg.fire || tg.dead || smoke?.on) return; // nothing catches while the sprinklers run
   const size = furn ? 0.7 : Math.max(0.3, Math.min(0.9, tg.def.size * 1.3)), vol = volFire(), n = vol ? 0 : furn ? 6 : 3, sprites = [];
-  const flame = vol && makeFlame(furn ? 1.5 : size * 1.05, furn ? 1.25 : size * 1.7, furn ? 0.8 : size * 1.05, { steps: S.Q.ssao ? 13 : 9 }); if (flame) { flame.scale.setScalar(0.01); scene.add(flame); }
+  const flame = vol ? makeFlame(furn ? 1.5 : size * 1.05, furn ? 1.25 : size * 1.7, furn ? 0.8 : size * 1.05, { steps: S.Q.ssao ? 13 : 9 }) : null; if (flame) { flame.scale.setScalar(0.01); scene.add(flame); }
   for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
     s.userData.o = furn ? new THREE.Vector3(rand(-0.6, 0.6), 0, rand(-0.3, 0.3)) : new THREE.Vector3(rand(-0.1, 0.1), 0, rand(-0.1, 0.1)); s.userData.ph = rand(0, 6); s.scale.set(0.01, 0.01, 1); scene.add(s); sprites.push(s); }
   const f = { tg, furn, sprites, flame, size, size0: size, t: 0, life: furn ? rand(10, 14) : rand(5, 8), smoke: 0 }; tg.fire = f; fires.push(f);
@@ -2961,7 +3000,7 @@ function frame(now) {
     if (swingT >= 0) {
       // holding the button pauses a weapon swing at the top to wind up a heavy hit
       if (atk === 'swing' && !W.hands && !hitDone && swingT >= 0.16 && mouseHeld && swingHold < 0.75) swingHold += rdt; else swingT += (finale ? rdt * 0.8 : dt) / CW.speed;
-      if (!hitDone && swingT >= 0.4) { hitDone = true; recoil = 0; doHit(); if (recoil > 0) { bounce = recoil; jolt = recoil * (heavyNow ? 1.3 : 1) * (swType === 'left' ? -1 : 1); joltT = 0; } } if (swingT >= 1) { swingT = -1; swingHold = 0; }
+      if (!hitDone && swingT >= 0.4) { hitDone = true; recoil = 0; const n0 = smashed; doHit(); if (recoil > 0 || smashed > n0) hitMark(smashed > n0); if (recoil > 0) { bounce = recoil; jolt = recoil * (heavyNow ? 1.3 : 1) * (swType === 'left' ? -1 : 1); joltT = 0; } } if (swingT >= 1) { swingT = -1; swingHold = 0; }
     }
     recoil *= Math.pow(0.0008, rdt);
     for (const it of I.list) { // damaged screens flicker, then dim
@@ -3026,11 +3065,11 @@ function frame(now) {
     else { const tl2 = Math.max(0, Math.ceil(timeLeft)); $('time').textContent = Math.floor(tl2 / 60) + ':' + String(tl2 % 60).padStart(2, '0'); }
     $('time').classList.toggle('low', isFinite(timeLeft) && timeLeft <= 10);
     $('extra').textContent = opts.gm === 'attack' ? `${remaining()} left` : opts.gm === 'targets' ? `${targetsHit} targets` : opts.gm === 'clean' ? `Swept ${swept} · ${I.messy()} left` : '';
-    $('score').textContent = score; $('smashed').textContent = smashed;
-    $('combo').textContent = combo >= 3 ? 'Combo x' + combo : '';
+    if (shown !== score) { if (score > shown) { if (!calm && !$('score').getAnimations().length) $('score').animate([{ transform: 'scale(1.18)', color: '#ffc531' }, { transform: 'none' }], 260); shown += Math.ceil((score - shown) * Math.min(1, rdt * 12)); } else shown = score; } // the score rolls up to its new value
+    put('score', shown); put('smashed', smashed); if (combo >= 3) { const c = $('combo'); if (c.dataset.n !== String(combo)) { c.dataset.n = combo; c.innerHTML = `Combo x${combo}<i></i>`; if (!calm) c.animate([{ scale: 1.25 }, { scale: 1 }], 180); } c.lastChild.style.transform = `scaleX(${Math.max(0, comboTimer / 2.5).toFixed(3)})`; } else if ($('combo').dataset.n) { $('combo').textContent = ''; $('combo').dataset.n = ''; } // the bar shows how long the combo still holds
     const rage = now < rageUntil;
     $('rageFill').style.width = (rage ? (rageUntil - now) / 80 : rageMeter) + '%';
-    $('rageTxt').textContent = rage ? 'Rage mode x2' : 'Rage';
+    put('rageTxt', rage ? 'Rage mode x2' : 'Rage'); $('rage').classList.toggle('hot', rage || rageMeter > 80); $('cross').classList.toggle('on', !!hlTarget && !held);
     const nc = !driving && !held && cars.length ? nearCar() : null;
     const hint = driving ? (isTouch ? `Grab: get out · ${Math.round(driving.speed * 3.6)} km/h` : `${driving.type.name} · E get out · V camera · Space handbrake · R radio · ${Math.round(driving.speed * 3.6)} km/h`) : nc ? (isTouch ? 'Grab: get in the car' : 'E: get in the car · V: switch camera') : held ? (isTouch ? 'Smash hits with it · Throw throws it' : `Click to hit with the ${nameOf(held.key)} · E throws · hold right-click for a power throw · Q drop`)
       : hlTarget ? (isTouch ? `Grab the ${nameOf(hlTarget.key)}` : `E or right-click: grab the ${nameOf(hlTarget.key)}`)

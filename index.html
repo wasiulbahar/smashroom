@@ -190,6 +190,18 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 #cineHint{position:absolute;left:6vw;right:6vw;text-align:right;bottom:2.6vh;z-index:1;font-size:14px;color:var(--muted)}
 #careerBtn{display:block;width:100%;margin-top:18px;border-color:var(--yellow)}#jobList{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.score-row.goal{grid-template-columns:24px 1fr}
 /* nothing in the round's display may sit on top of anything else */
+/* one quiet look for every panel: darker, thinner lines, steady figures, bars that move smoothly */
+.box,#heat,#mission,#jobs,#intro,#hint,#palette button{background:linear-gradient(rgba(30,21,46,.8),rgba(17,11,27,.8));border:2px solid rgba(255,247,234,.13);box-shadow:0 3px 14px rgba(8,4,16,.35)}#hint{border:0;padding:4px 12px}
+.box .lbl,#mission .lbl{font-family:Rubik,sans-serif;font-weight:600;font-size:12px}.box .val,#combo{font-variant-numeric:tabular-nums}#score{transform-origin:100% 60%}
+#rage,#charge,#alert>div,#boss>div{border:2px solid rgba(255,247,234,.18);background:rgba(17,11,27,.78)}#rage{height:18px}#rage span{line-height:15px;font-size:11px}#missionFill,#alertFill,#bossFill{transition:width .25s ease-out}
+#rage::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),rgba(17,11,27,.6) calc(25% - 2px) 25%)}#rage span{z-index:1}#rage.hot{border-color:var(--yellow);box-shadow:0 0 16px rgba(255,197,49,.55)}
+#minimap{border:2px solid rgba(255,247,234,.22);box-shadow:0 3px 14px rgba(8,4,16,.4)}
+#combo i{display:block;height:4px;margin-top:4px;border-radius:3px;background:var(--yellow);box-shadow:0 1px 0 var(--ink);transform-origin:100% 50%}#combo:empty{display:none}
+#cross{width:6px;height:6px;margin:-3px 0 0 -3px;border:0;background:var(--text);box-shadow:0 0 0 1.5px rgba(20,13,31,.75);opacity:.9}
+#cross::before{content:'';position:absolute;inset:-9px;border:2px solid var(--text);border-radius:50%;opacity:0;transform:scale(1.5);transition:transform .14s ease-out,opacity .14s}#cross.on::before{opacity:.85;transform:none}
+#cross::after{content:'';position:absolute;inset:-13px;opacity:0;background:linear-gradient(45deg,#fff 0 24%,transparent 24% 76%,#fff 76%) 50%/100% 2.5px no-repeat;transform:rotate(45deg)}
+#cross b{position:absolute;inset:-14px;opacity:0;background:linear-gradient(var(--text),var(--text)) 0 0/2px 8px no-repeat,linear-gradient(var(--text),var(--text)) 100% 0/2px 8px no-repeat,linear-gradient(var(--text),var(--text)) 0 100%/2px 8px no-repeat,linear-gradient(var(--text),var(--text)) 100% 100%/2px 8px no-repeat;transform:rotate(45deg)}
+@media (prefers-reduced-motion:reduce){#cross::before,#missionFill,#alertFill,#bossFill{transition:none}}
 #hud.hidden~#tut{display:none}body:has(#tut:not(.hidden)) :is(#jobs,#intro){display:none}
 #combo{top:114px}#minimap:not(.hidden)~#combo{right:176px}#hud:has(#heat:not(.hidden)) #jobs{top:166px}
 @media (max-width:700px) and (min-height:501px){#mission,#boss{top:112px;max-width:none;width:calc(100vw - 28px);min-width:0;box-sizing:border-box}#alert{top:206px;width:52vw}#hud:has(#heat:not(.hidden)) :is(#mission,#boss){top:164px}#hud:has(#heat:not(.hidden)) #alert{top:256px}
@@ -214,23 +226,23 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=40">
-<link rel="modulepreload" href="src/props.js?v=40">
-<link rel="modulepreload" href="src/career.js?v=40">
-<link rel="modulepreload" href="src/tour.js?v=40">
-<link rel="modulepreload" href="src/style.js?v=40">
-<link rel="modulepreload" href="src/scenes.js?v=40">
-<link rel="modulepreload" href="src/items.js?v=40">
-<link rel="modulepreload" href="src/audio.js?v=40">
-<link rel="modulepreload" href="src/models.js?v=40">
-<link rel="modulepreload" href="src/clay.js?v=40">
-<link rel="modulepreload" href="src/arms.js?v=40">
-<link rel="modulepreload" href="src/replay.js?v=40">
-<link rel="modulepreload" href="src/city.js?v=40">
-<link rel="modulepreload" href="src/blocks.js?v=40">
-<link rel="modulepreload" href="src/traffic.js?v=40">
-<link rel="modulepreload" href="src/surfaces.js?v=40">
-<link rel="modulepreload" href="src/firewater.js?v=40">
+<link rel="modulepreload" href="src/main.js?v=41">
+<link rel="modulepreload" href="src/props.js?v=41">
+<link rel="modulepreload" href="src/career.js?v=41">
+<link rel="modulepreload" href="src/tour.js?v=41">
+<link rel="modulepreload" href="src/style.js?v=41">
+<link rel="modulepreload" href="src/scenes.js?v=41">
+<link rel="modulepreload" href="src/items.js?v=41">
+<link rel="modulepreload" href="src/audio.js?v=41">
+<link rel="modulepreload" href="src/models.js?v=41">
+<link rel="modulepreload" href="src/clay.js?v=41">
+<link rel="modulepreload" href="src/arms.js?v=41">
+<link rel="modulepreload" href="src/replay.js?v=41">
+<link rel="modulepreload" href="src/city.js?v=41">
+<link rel="modulepreload" href="src/blocks.js?v=41">
+<link rel="modulepreload" href="src/traffic.js?v=41">
+<link rel="modulepreload" href="src/surfaces.js?v=41">
+<link rel="modulepreload" href="src/firewater.js?v=41">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -243,7 +255,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   <canvas id="minimap" class="hidden" width="170" height="170"></canvas>
   <div id="heat" class="hidden"><span class="stars"></span><small id="heatLbl"></small></div>
   <div id="combo"></div>
-  <div id="cross"></div><div id="hint"></div><div id="charge"><div id="chargeFill"></div></div>
+  <div id="cross"><b></b></div><div id="hint"></div><div id="charge"><div id="chargeFill"></div></div>
   <div id="rage"><div id="rageFill"></div><span id="rageTxt">Rage</span></div><div id="micLvl" class="hidden" title="Mic level"><div id="micFill"></div></div>
   <div id="banner"></div>
   <div id="intro" class="hidden"><div id="introName"></div><div id="introText"></div></div>
@@ -432,6 +444,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=40"></script>
+<script type="module" src="src/main.js?v=41"></script>
 </body>
 </html>
