@@ -7,8 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=41';
-import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=41';
+import { generate } from './surfaces.js?v=42';
+import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=42';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -108,6 +108,53 @@ export function detectGPU(renderer) {
   return { name, mobile, tier: mobile ? 'low' : strong ? 'high' : weak ? 'medium' : 'medium', weak };
 }
 
+// ---- shadows that are crisp where a thing touches the ground and melt away with distance: find what blocks the light, and how far off it is, then blur to suit
+const CH = THREE.ShaderChunk, swap = (k, a, b) => { if (!CH[k].includes(a)) console.warn('three.js changed: ' + k); CH[k] = CH[k].replace(a, b); };
+swap('shadowmap_pars_fragment', 'float getShadow(', `float sssThru = 0.0;
+	float softShadow( sampler2D map, vec2 size, vec4 c, vec2 slope, bool flat_ ) { // returns below zero when the plain filter will do
+		float a = 6.2832 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ), reach = flat_ ? 0.007 : 0.013, sum = 0.0, n = 0.0; vec2 r = vec2( cos( a ), sin( a ) ); bool nigh = gl_FragCoord.w > 0.028; const mat2 turn = mat2( - 0.73737, 0.67549, - 0.67549, - 0.73737 );
+		if ( nigh ) for ( int i = 0; i < 6; i ++ ) { r = turn * r; vec2 o = r * sqrt( ( float( i ) + 0.5 ) / 6.0 ) * reach;
+			float d = unpackRGBAToDepth( textureLod( map, c.xy + o, 0.0 ) ); if ( d < c.z + clamp( dot( o, slope ), -0.02, 0.02 ) - 0.0004 ) { sum += d; n += 1.0; } }
+		float res = - 1.0;
+		if ( n < 0.5 ) { // open light, most of the picture: four quick looks close by, so thin things still count, and done
+			vec2 e = 1.2 / size; vec4 q = vec4( unpackRGBAToDepth( textureLod( map, c.xy + e, 0.0 ) ), unpackRGBAToDepth( textureLod( map, c.xy - e, 0.0 ) ), unpackRGBAToDepth( textureLod( map, c.xy + vec2( e.x, - e.y ), 0.0 ) ), unpackRGBAToDepth( textureLod( map, c.xy + vec2( - e.x, e.y ), 0.0 ) ) );
+			if ( ! nigh ) res = dot( step( vec4( c.z ), q ), vec4( 0.25 ) ); // far away nobody sees the difference
+			else if ( min( min( q.x, q.y ), min( q.z, q.w ) ) >= c.z ) res = 1.0;
+		} else {
+			float b = sum / n; sssThru = flat_ ? exp( - max( c.z - b, 0.0 ) * 130.0 ) : 0.0;
+			float w = min( reach, flat_ ? ( c.z - b ) * 0.05 : ( ( 1.0 - 0.985 * b ) / ( 1.0 - 0.985 * c.z ) - 1.0 ) * 0.014 );
+			if ( n > 5.5 ) res = 0.0; // deep in the shadow
+			else if ( w * size.x >= 2.0 ) {
+				sum = 0.0; for ( int i = 0; i < 12; i ++ ) { r = turn * r; vec2 o = r * sqrt( ( float( i ) + 0.5 ) / 12.0 ) * w;
+					sum += step( c.z + clamp( dot( o, slope ), -0.02, 0.02 ) - 0.0002, unpackRGBAToDepth( textureLod( map, c.xy + o, 0.0 ) ) ); }
+				res = sum / 12.0;
+			}
+		}
+		return res;
+	}
+	float getShadow(`);
+swap('shadowmap_pars_fragment', '		if ( frustumTest ) {', `		sssThru = 0.0;
+		#ifdef SHADOWMAP_TYPE_PCF_SOFT
+			vec3 sx = dFdx( shadowCoord.xyz ), sy = dFdy( shadowCoord.xyz ); float sd = sx.x * sy.y - sx.y * sy.x; // how the surface leans, so it doesn't shade itself
+			vec2 slope = abs( sd ) > 1e-12 ? vec2( sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z ) / sd : vec2( 0.0 );
+			float soft = frustumTest ? softShadow( shadowMap, shadowMapSize, shadowCoord, slope, ortho ) : -1.0; if ( soft >= 0.0 ) shadow = soft; else
+		#endif
+		if ( frustumTest ) {`);
+swap('shadowmap_pars_fragment', '		shadowCoord.xyz /= shadowCoord.w;\n		shadowCoord.z += shadowBias;', '		bool ortho = abs( shadowCoord.w - 1.0 ) < 1e-5;\n		shadowCoord.xyz /= shadowCoord.w;\n		shadowCoord.z += shadowBias;');
+// ---- subsurface scattering: thin or waxy things (SSS = the colour of the light that comes through) glow when lit from behind, and shade off gently
+swap('lights_physical_pars_fragment', '	reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );\n}', `	reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
+	#ifdef SSS
+	{ float nl = dot( geometryNormal, directLight.direction ), wrap = max( 0.0, ( nl + 0.45 ) / 1.45 ) - dotNL, thru = max( 0.0, - nl ) * 0.6 + 0.9 * pow( saturate( dot( - geometryViewDir, normalize( directLight.direction + geometryNormal * 0.3 ) ) ), 5.0 );
+	reflectedLight.directDiffuse += ( wrap * 0.5 + thru ) * directLight.color * SSS * BRDF_Lambert( material.diffuseColor ); }
+	#endif
+}`);
+swap('lights_fragment_begin', 'vDirectionalShadowCoord[ i ] ) : 1.0;', `vDirectionalShadowCoord[ i ] ) : 1.0;
+		#ifdef SSS
+		directLight.color += directionalLight.color * sssThru * 0.45; // some light gets through the leaves in front
+		#endif`);
+export const THIN = { leaf: 'vec3(0.75, 1.0, 0.22)', wax: 'vec3(1.0, 0.62, 0.34)', cloth: 'vec3(0.85, 0.7, 0.5)' };
+export const seeThrough = (m, k) => { if (m.isMeshStandardMaterial) m.defines = { ...m.defines, SSS: THIN[k] }; return m; };
+
 let envTex = null, darkEnv = null;
 const lift = (c, k) => new THREE.Color(c).multiplyScalar(k); // several of the photo textures were shot dark; this brings them back to life-like brightness
 // ---- glow: things that really give off light write more than 1 into the picture's alpha, and only those bloom (white walls don't)
@@ -160,7 +207,7 @@ const BLUR = {
 export function makeStyle(name, renderer, quality) {
   const realistic = name === 'realistic';
   const mats = new Map();
-  const S = { name, realistic, quality, Q: QUALITY[quality], envI: 1, composer: null, grainPass: null, look: {}, blur: true, baked: null, exposure: 1 };
+  const S = { open: false, name, realistic, quality, Q: QUALITY[quality], envI: 1, composer: null, grainPass: null, look: {}, blur: true, baked: null, exposure: 1 };
 
   S.mat = (kind, color = 0xffffff, o = {}) => {
     const key = `${kind}|${color}|${o.map ? o.map.uuid : ''}`;
@@ -182,11 +229,12 @@ export function makeStyle(name, renderer, quality) {
       else if (kind === 'ceramic') m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: env });
       else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ color, metalness: 1, roughness: 0.34, envMapIntensity: env * 1.15 });
       else if (kind === 'paint') m = new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: env });
-      else if (kind === 'wood') { m = new THREE.MeshStandardMaterial({ color: o.map ? color : lift(color, 1.35), map: o.map || tex('kitchen_wood', 'diff', 1, 1), roughness: 0.62, envMapIntensity: env }); if (!o.map) { m.normalMap = tex('kitchen_wood', 'nor', 1, 1); m.normalScale.set(0.5, 0.5); } m.userData = { m: 0.9, grain: 'v' }; }
-      else if (kind === 'stone') { m = new THREE.MeshStandardMaterial({ color: lift(color, 3.4).multiply(new THREE.Color(0.8, 1, 1.4)), map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), normalMap: tex('concrete_floor_damaged_01', 'nor', 0.5, 0.5), roughness: 0.92, envMapIntensity: env }); m.userData = { m: 2 }; }
+      else if (kind === 'wood') { m = new THREE.MeshStandardMaterial({ color: o.map ? color : lift(color, 1.35), map: o.map || tex('kitchen_wood', 'diff', 1, 1), roughness: 0.62, envMapIntensity: env }); if (!o.map) { m.normalMap = tex('kitchen_wood', 'nor', 1, 1); m.normalScale.set(0.5, 0.5); m.roughnessMap = tex('kitchen_wood', 'rough', 1, 1); m.roughness = 1.1; } m.userData = { m: 0.9, grain: 'v' }; }
+      else if (kind === 'stone') { m = new THREE.MeshStandardMaterial({ color: lift(color, 3.4).multiply(new THREE.Color(0.8, 1, 1.4)), map: tex('concrete_floor_damaged_01', 'diff', 0.5, 0.5), normalMap: tex('concrete_floor_damaged_01', 'nor', 0.5, 0.5), roughnessMap: tex('concrete_floor_damaged_01', 'rough', 0.5, 0.5), roughness: 0.98, envMapIntensity: env }); m.userData = { m: 2 }; }
       else if (kind === 'photo') m = new THREE.MeshStandardMaterial({ color, map: o.map || null, roughness: 0.55, envMapIntensity: env }); // printed or painted: lit like everything else
       else if (kind === 'clay') m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, envMapIntensity: env });
-      else if (kind === 'fabric') { const w = generate('weave'); m = new THREE.MeshStandardMaterial({ color, map: w.diff, normalMap: w.nor, roughness: 0.95, envMapIntensity: env }); m.userData = { m: 0.35 }; }
+      else if (kind === 'wax') m = seeThrough(new THREE.MeshStandardMaterial({ color, roughness: 0.45, envMapIntensity: env, emissive: 0x7a2c08, emissiveIntensity: 0.5 }), 'wax'); // a candle, lit from inside by its own flame
+      else if (kind === 'fabric' || kind === 'thin') { const w = generate('weave'); m = new THREE.MeshStandardMaterial({ color, map: w.diff, normalMap: w.nor, roughness: 0.95, envMapIntensity: env }); m.userData = { m: 0.35 }; if (kind === 'thin') seeThrough(m, 'cloth'); }
       else m = new THREE.MeshStandardMaterial({ color, roughness: kind === 'electronics' ? 0.42 : 0.48, metalness: 0, envMapIntensity: env, map: o.map || null });
       if (kind !== 'glass') grounded(m);
       if (quality !== 'low' && !o.map && WORN[kind]) m.defines = { ...m.defines, WEAR: WORN[kind] };
@@ -223,7 +271,7 @@ export function makeStyle(name, renderer, quality) {
     if (realistic) {
       if (!envTex) { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture; pm.dispose(); }
       if (!darkEnv) { const pm = new THREE.PMREMGenerator(renderer); darkEnv = pm.fromScene(new THREE.Scene()).texture; pm.dispose(); }
-      scene.environment = sceneDef.open ? envTex : darkEnv; // rooms get their own light bounced back at them, see S.bake
+      S.open = !!sceneDef.open; scene.environment = S.open ? envTex : darkEnv; // rooms get their own light bounced back at them, see S.bake
     }
     S.setQuality(quality, scene, camera);
   };
@@ -231,7 +279,7 @@ export function makeStyle(name, renderer, quality) {
   // Light bouncing round the room: photograph the room from its middle in every direction and light everything with that,
   // a few times over, so each picture has the bounces before it. Then set the exposure the way an eye would adapt.
   S.bake = (scene, at, hide = [], twice = true) => {
-    if (!realistic || !scene.environment || scene.environment === envTex) return; noMirror();
+    if (!realistic || !scene.environment || S.open) return; noMirror();
     const seen = hide.filter(o => o && o.visible); seen.forEach(o => { o.visible = false; });
     const pm = new THREE.PMREMGenerator(renderer), holder = new THREE.Scene(), old = S.baked, tm = renderer.toneMapping;
     holder.position.set(-at.x, -at.y, -at.z); // the generator looks out from the origin, so move the room round it
@@ -240,10 +288,15 @@ export function makeStyle(name, renderer, quality) {
     kids.forEach(k => scene.add(k)); pm.dispose(); renderer.toneMapping = tm;
     scene.environment = rt.texture; S.baked = rt; old?.dispose(); seen.forEach(o => { o.visible = true; });
   };
+  // outdoors the light comes from the sky itself: photograph it, in full brightness range, and light everything with that
+  S.skyLight = (scene, dome) => {
+    if (!realistic || !scene.environment) return; noMirror(); // no environment at all = blackout
+    const pm = new THREE.PMREMGenerator(renderer), tm = renderer.toneMapping, rt = pm.fromScene(dome, 0.02, 0.1, 5000); pm.dispose(); renderer.toneMapping = tm; const old = S.baked; scene.environment = rt.texture; S.baked = rt; old?.dispose();
+  };
   const HALF = THREE.DataUtils, GLINT = 5;
   S.expose = (scene, at, yaw = 0) => {
     noMirror();
-    if (!realistic || scene.environment === envTex) { if (realistic) { S.exposure = S.mood; renderer.toneMappingExposure = S.mood; } return; }
+    if (!realistic || S.open) { if (realistic) { S.exposure = S.mood; renderer.toneMappingExposure = S.mood; } return; }
     const w = 40, h = 24, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera(75, w / h, 0.1, 100), px = new Uint16Array(w * h * 4), tone = [0, 0, 0]; let sum = 0, n = 0; cam.rotation.order = 'YXZ'; cam.position.set(at.x, 1.6, at.z);
     for (let k = 0; k < 4; k++) { cam.rotation.set(-0.12, yaw + k * Math.PI / 2, 0); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); const wt = k ? 1 : 3;
       for (let i = 0; i < px.length; i += 4) { const c = [0, 1, 2].map(j => HALF.fromHalfFloat(px[i + j])), l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; if (l < 1.5) c.forEach((v, j) => { tone[j] += v; }); sum += Math.log(0.003 + Math.min(4, l)) * wt; n += wt; } }

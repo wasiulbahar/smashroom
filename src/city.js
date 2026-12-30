@@ -3,8 +3,8 @@
 // the third-person view and the mini-map; the sky, sun, street lights and rain run here as a room update.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { canvasTex } from './style.js?v=41';
-import { makeBlocks } from './blocks.js?v=41';
+import { canvasTex } from './style.js?v=42';
+import { makeBlocks } from './blocks.js?v=42';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -38,6 +38,7 @@ function facade(w, h, mat) {
 }
 
 const SKY = { uNight: { value: 0 }, uRain: { value: 0 }, uDrift: { value: 0 }, uDusk: { value: 0 } };
+const SKYGAIN = 1.7;
 export function buildCity(ctx, K, { spray }) {
   const { scene, S } = ctx, R = S.realistic, LOW = S.quality === 'low';
   const mapRects = [], lampSpots = [], cars = [], heads = [], merge = []; // merge: static meshes drawn as a few big batches
@@ -198,6 +199,8 @@ export function buildCity(ctx, K, { spray }) {
       vec2 q = direction.xz / (up1 + 0.12) * 1.3 + uDrift; float n = sn(q) * 0.5 + sn(q * 2.1 + 7.0) * 0.27 + sn(q * 4.3) * 0.15 + sn(q * 8.7) * 0.08, thick = smoothstep(0.52 - uRain * 0.45, 0.8 - uRain * 0.2, n) * smoothstep(0.02, 0.16, up1), sunUp = 1.0 - uNight;
       vec2 st = vec2(atan(direction.z, direction.x) * 130.0, direction.y * 190.0); float star = step(0.994, sh(floor(st))) * smoothstep(0.36, 0.05, length(fract(st) - 0.5)); c += star * uNight * sh(floor(st) + 5.0) * 0.8 * (1.0 - thick) * smoothstep(0.05, 0.3, up1);
       float shade = 1.0 - 0.45 * smoothstep(0.55, 0.95, n) - 0.35 * uRain; vec3 cloud = mix(vec3(0.03, 0.034, 0.05), mix(vec3(0.95) - uDusk * vec3(0.12, 0.38, 0.45), c * 1.6, 0.3) * shade, sunUp); c = mix(c, cloud, thick * 0.9); gl_FragColor = vec4(c, 1.0);`); }
+  // what the city is lit by: the sky above, the ground and a rough skyline round the edge
+  let dome = null, lastSky = null; if (sky) { dome = new THREE.Scene(); const dull = c => new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, toneMapped: false }), land = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 8, 0, 6.2832, Math.PI / 2, Math.PI / 2), dull(0)), town = new THREE.Mesh(new THREE.CylinderGeometry(190, 190, 40, 24, 1, true), dull(0)); town.position.y = 18; const soft = new THREE.ShaderMaterial({ uniforms: sky.material.uniforms, vertexShader: sky.material.vertexShader, side: THREE.BackSide, depthWrite: false, toneMapped: false, fragmentShader: sky.material.fragmentShader.replace('gl_FragColor = vec4(c, 1.0);', 'c = min(c, vec3(5.0)); gl_FragColor = vec4(mix(vec3(dot(c, vec3(0.3, 0.5, 0.2))), c, 0.45), 1.0);') }); /* less blue than it is: eyes get used to it. The sun itself is a light of its own */ dome.add(new THREE.Mesh(sky.geometry, soft), land, town); dome.children[0].scale.setScalar(4000); dome.userData = { land, town }; }
   const FAR = LOW ? 170 : 340; scene.fog = new THREE.Fog(0x9ab0c8, 60, FAR);
   const pool = []; for (let i = 0; i < (LOW ? 3 : 6); i++) { const l = new THREE.PointLight(0xffd7a0, 0, 22, 1.6); scene.add(l); pool.push(l); } // street lights near you
   const rainGeo = new THREE.BufferGeometry(), N = LOW ? 900 : 2600, rp = new Float32Array(N * 6); for (let i = 0; i < N; i++) { const j = i * 6, len = rand(0.25, 0.6); rp[j] = rp[j + 3] = rand(-25, 25); rp[j + 1] = rand(0, 22); rp[j + 4] = rp[j + 1] + len; rp[j + 2] = rp[j + 5] = rand(-25, 25); }
@@ -223,7 +226,9 @@ export function buildCity(ctx, K, { spray }) {
     farMat.color.copy(scene.fog.color).multiplyScalar(R ? 0.9 - 0.2 * night : 0.62 + 0.1 * night); farGlow.opacity = night;
     winMat.emissiveIntensity = night * 1.6; for (const n of neonSigns) n.material.opacity = 0.35 + 0.65 * night;
     heads.mat && heads.mat.color.setHex(night > 0.3 ? 0xffe6b0 : 0x332a1a);
-    dim = 0.22 + 0.78 * lightK; if (R && Math.abs(dim - dimmed) > 0.02) { dimmed = dim; scene.traverse(o => { const m = o.material; if (m && m.envMapIntensity !== undefined) { m.userData.env0 ??= m.envMapIntensity; m.envMapIntensity = m.userData.env0 * dim; } }); }
+    if (dome) { const now = [elev * 1.4, dir.x * 0.5, day.rain * 0.5, night]; if (scene.environment && (!lastSky || now.some((v, i) => Math.abs(v - lastSky[i]) > (LOW ? 0.3 : 0.07)))) { lastSky = now; // a new picture of the sky each time it has clearly changed
+      dome.userData.land.material.color.setRGB(0.2, 0.19, 0.18).multiplyScalar(0.12 + 0.88 * lightK); dome.userData.town.material.color.setRGB(0.3, 0.31, 0.34).multiplyScalar(0.12 + 0.88 * lightK); S.skyLight(scene, dome); } }
+    dim = dome ? SKYGAIN * (1 + 1.6 * night + 0.5 * dusk * (1 - night)) : 0.22 + 0.78 * lightK; if (R && Math.abs(dim - dimmed) > 0.02) { dimmed = dim; scene.traverse(o => { const m = o.material; if (m && m.envMapIntensity !== undefined) { m.userData.env0 ??= m.envMapIntensity; m.envMapIntensity = m.userData.env0 * dim; } }); }
     dressed?.(t, dt, day, follow, scene.fog.color);
     poolT -= dt; if (poolT <= 0) { poolT = 0.5; const near = lampSpots.map(p => [p, (p.x - follow.x) ** 2 + (p.z - follow.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, pool.length); near.forEach(([p], i) => pool[i].position.copy(p)); }
     for (const l of pool) l.intensity = night * (R ? 26 : 10);

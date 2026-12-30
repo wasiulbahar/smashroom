@@ -44,19 +44,19 @@ export function generate(id) { // { diff, nor, rough } canvases textures, worked
 
 // a sky that wraps all the way round, so it stays put when you look about: gradient, clouds lit from the sun's side, the sun itself
 export function sky({ top, mid, low, ground = low, sun = null, sunColor = [255, 240, 210], clouds = 0.5, cloud = [255, 255, 255], shade = [150, 160, 175], stars = 0 }) {
-  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data, mix = (a, b, t) => a + (b - a) * t;
+  const W = 1024, H = 512, d = new Uint16Array(W * H * 4), one = THREE.DataUtils.toHalfFloat(1), mix = (a, b, t) => a + (b - a) * t;
   const s = sun && new THREE.Vector3(...sun).normalize(), v = new THREE.Vector3();
   for (let y = 0; y < H; y++) { const phi = (0.5 - (y + 0.5) / H) * Math.PI, sy = Math.sin(phi), cy = Math.cos(phi);
-    for (let x = 0; x < W; x++) { const th = (x / W - 0.5) * Math.PI * 2, j = (y * W + x) * 4; v.set(Math.cos(th) * cy, sy, Math.sin(th) * cy); let col;
+    for (let x = 0; x < W; x++) { const th = (x / W - 0.5) * Math.PI * 2, j = ((H - 1 - y) * W + x) * 4; v.set(Math.cos(th) * cy, sy, Math.sin(th) * cy); let col, hot = 0;
       if (sy < 0) col = [0, 1, 2].map(i => mix(low[i], ground[i], clamp(-sy * 8)));
       else { const t = Math.pow(sy, 0.6); col = [0, 1, 2].map(i => t < 0.45 ? mix(low[i], mid[i], sm(t / 0.45)) : mix(mid[i], top[i], sm((t - 0.45) / 0.55)));
         const near = s ? Math.max(0, v.dot(s)) : 0;
-        if (s) { const glow = Math.pow(near, 6) * 0.25 + Math.pow(near, 60) * 0.5 + Math.pow(near, 1200) * 2; for (let i = 0; i < 3; i++) col[i] = mix(col[i], sunColor[i], Math.min(1, glow)); }
+        if (s) { const glow = Math.pow(near, 6) * 0.25 + Math.pow(near, 60) * 0.5 + Math.pow(near, 1200) * 2; for (let i = 0; i < 3; i++) col[i] = mix(col[i], sunColor[i], Math.min(1, glow)); hot = Math.pow(near, 60) * 0.6 + Math.pow(near, 3000) * 40; }
         if (stars && cloudless(x, y) > 1 - stars * 0.004) { const b = 120 + R[(x * 31 + y) & 65535] * 135; col = [b, b, b]; }
         if (clouds && sy > 0.015) { const px = v.x / (sy + 0.12), pz = v.z / (sy + 0.12), n = cloudN(px, pz), k = step(1 - clouds * 0.62, 1.02 - clouds * 0.42, n) * step(0.015, 0.14, sy), dens = step(0.5, 0.86, n), lit = 1 - dens * 0.6 + Math.pow(near, 4) * 0.35;
-          for (let i = 0; i < 3; i++) col[i] = mix(col[i], mix(shade[i], cloud[i], clamp(lit)), k * 0.92); } }
-      d[j] = col[0]; d[j + 1] = col[1]; d[j + 2] = col[2]; d[j + 3] = 255; } }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+          for (let i = 0; i < 3; i++) col[i] = mix(col[i], mix(shade[i], cloud[i], clamp(lit)), k * 0.92); hot *= 1 - k * dens * 0.9; } }
+      for (let i = 0; i < 3; i++) d[j + i] = THREE.DataUtils.toHalfFloat(Math.pow(Math.max(0, col[i]) / 255, 2.2) * (1 + hot)); d[j + 3] = one; } } // real brightness, not 0 to 255: the sun is some 40 times brighter than the sky
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.userData.redraw = true; /* made for this room: freed with it */ t.needsUpdate = true; return t;
 }
 const cloudless = (x, y) => R[(x * 97 + y * 1031) & 65535];
 function cloudN(x, z) { let t = 0, a = 0.55, f = 0.55, n = 0; for (let i = 0; i < 5; i++) { t += a * noise(x * f + i * 13.7, z * f * 1.25 + i * 7.1, 256, 256, i + 20); n += a; a *= 0.52; f *= 2.1; } return t / n; }

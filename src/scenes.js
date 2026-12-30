@@ -1,13 +1,13 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=41';
-import { makeFlame } from './firewater.js?v=41';
+import { canvasTex } from './style.js?v=42';
+import { makeFlame } from './firewater.js?v=42';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=41';
-import { loadModel, fitInto } from './models.js?v=41';
-import { sky, generate } from './surfaces.js?v=41';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=41';
+import { buildCity } from './city.js?v=42';
+import { loadModel, fitInto } from './models.js?v=42';
+import { sky, generate } from './surfaces.js?v=42';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=42';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -442,7 +442,7 @@ export const SCENES = {
       }
       K.table(0, -3.7, 2.2, 0.45, 0.5, dark, dark, { solid: true });
       K.fixed('tv', 0, 0.5, -3.7, 0);
-      if (S.realistic) { const P = makeParts(scene); for (const x of [-3, 3]) P.at(0, 0, -4, 0, q => WALL.curtains(q, x, 0.12, 2.3, 1.5, S.mat('fabric', 0x8a9aa8), S.mat('metal', 0x6a6258))); P.done(); K.hung.push([-3, -4, 2.6, 1.2, 2.4], [3, -4, 2.6, 1.2, 2.4]);
+      if (S.realistic) { const P = makeParts(scene); for (const x of [-3, 3]) P.at(0, 0, -4, 0, q => WALL.curtains(q, x, 0.12, 2.3, 1.5, S.mat('thin', 0x8a9aa8), S.mat('metal', 0x6a6258))); P.done(); K.hung.push([-3, -4, 2.6, 1.2, 2.4], [3, -4, 2.6, 1.2, 2.4]);
         K.plane(3.4, 2.5, new THREE.MeshStandardMaterial({ map: rug(3.4, 2.5, '#c8bca6', '#4a5a66', '#9a5a44'), roughness: 1 }), 0, 0.006, -0.7, 0, -Math.PI / 2); }
       // living area: sofa facing the TV, glass coffee table
       K.soft('sofa', [K.box(2.2, 0.42, 0.85, fab, 0, 0.21, 0.6, { outline: true }), K.box(2.2, 0.5, 0.2, fab, 0, 0.67, 0.95, { outline: true }), ...[-1, 1].map(s => K.box(0.2, 0.6, 0.85, fab, s * 1.2, 0.3, 0.6, { outline: true }))], [-1.3, 1.3, 0.15, 1.05], 12);

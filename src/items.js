@@ -1,9 +1,9 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=41';
-import { itemModel, fitInto } from './models.js?v=41';
-import { softBox } from './props.js?v=41';
+import { canvasTex, grounded } from './style.js?v=42';
+import { itemModel, fitInto } from './models.js?v=42';
+import { softBox } from './props.js?v=42';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -111,7 +111,7 @@ export const DEFS = {
         m(arm, skin, -0.034, 0.0, 0.004, 0, 0, -0.35), m(arm, skin, 0.034, 0.0, 0.004, 0, 0, 0.35), m(new THREE.TorusGeometry(0.012, 0.005, 6, 12), M('fabric', 0xd06080), 0.03, 0.125, -0.01)), shape: cylS(0.07, 0.07, 0.29, 8), halfH: 0.15 }; } },
   candlestick: { kind: 'metal', hp: Infinity, pts: 3, mass: 0.6, bv: 99, size: 0.14, spots: SMALL, colors: [0xc9a227, 0xb8bcc4],
     make: (M, c) => ({ mesh: grp(m(lathe([[0, -0.15], [0.065, -0.15], [0.065, -0.142], [0.05, -0.136], [0.02, -0.125], [0.014, -0.11], [0.022, -0.095], [0.013, -0.08], [0.011, 0.02], [0.02, 0.03], [0.012, 0.04], [0.012, 0.06], [0.03, 0.07], [0.032, 0.08], [0.014, 0.082], [0, 0.082]], 32), M('metal', c)),
-      m(cyl(0.012, 0.0125, 0.1, 16), M('plastic', 0xf3ead8), 0, 0.132), m(new THREE.CapsuleGeometry(0.003, 0.025, 3, 6), M('plastic', 0xf3ead8), 0.012, 0.155),
+      m(cyl(0.012, 0.0125, 0.1, 16), M('wax', 0xf3ead8), 0, 0.132), m(new THREE.CapsuleGeometry(0.003, 0.025, 3, 6), M('wax', 0xf3ead8), 0.012, 0.155),
       m(cyl(0.0015, 0.0015, 0.012, 6), M('emissive', 0x1a1010), 0, 0.188), m(new THREE.SphereGeometry(0.007, 10, 8), M('emissive', 0xffb347), 0, 0.2)), shape: cylS(0.06, 0.06, 0.3, 8), halfH: 0.15 }) },
   pan: { kind: 'metal', hp: Infinity, pts: 3, mass: 1.2, bv: 99, size: 0.3, spots: SMALL, colors: [0x2b2b30, 0x9aa0aa],
     make: (M, c) => ({ mesh: grp(m(cyl(0.14, 0.12, 0.04, 24), M('metal', c)), m(bx(0.22, 0.02, 0.03), M('plastic', 0x1a1a1a), 0.25, 0.01)), shape: cylS(0.14, 0.12, 0.04, 10), halfH: 0.02 }) },
@@ -156,7 +156,7 @@ export const DEFS = {
   microwave: { kind: 'electronics', hp: 3, pts: 40, mass: 8, bv: 8, size: 0.5, spots: BIG, colors: [0xe6e6ee, 0x2b2b30],
     make: (M, c) => ({ mesh: grp(m(bx(0.5, 0.3, 0.36), M('electronics', c)), m(new THREE.PlaneGeometry(0.32, 0.2), M('glass', 0x111111), -0.06, 0, 0.181), m(bx(0.08, 0.2, 0.01), M('electronics', 0x555560), 0.18, 0, 0.181)), shape: boxS(0.25, 0.15, 0.18), halfH: 0.15 }) },
   lamp: { kind: 'electronics', hp: 1, pts: 15, mass: 1.2, bv: 5, size: 0.2, spots: ANY, colors: [0xf2e2c4, 0x9ec7e8],
-    make: (M, c) => ({ mesh: grp(m(cyl(0.07, 0.08, 0.02), M('metal', 0x2b2b30), 0, -0.18), m(cyl(0.01, 0.01, 0.3, 8), M('metal', 0x2b2b30), 0, -0.03), m(new THREE.ConeGeometry(0.1, 0.14, 18, 1, true), M('fabric', c), 0, 0.15), m(new THREE.SphereGeometry(0.03, 10, 8), M('emissive', 0xfff2c4), 0, 0.12)), shape: cylS(0.08, 0.08, 0.38, 8), halfH: 0.19 }) },
+    make: (M, c) => ({ mesh: grp(m(cyl(0.07, 0.08, 0.02), M('metal', 0x2b2b30), 0, -0.18), m(cyl(0.01, 0.01, 0.3, 8), M('metal', 0x2b2b30), 0, -0.03), m(new THREE.ConeGeometry(0.1, 0.14, 18, 1, true), M('thin', c), 0, 0.15), m(new THREE.SphereGeometry(0.03, 10, 8), M('emissive', 0xfff2c4), 0, 0.12)), shape: cylS(0.08, 0.08, 0.38, 8), halfH: 0.19 }) },
   clock: { kind: 'glass', hp: 1, pts: 15, mass: 0.8, bv: 4, size: 0.3, spots: SMALL, colors: [0x2b2b30, 0x8a5a3c],
     make: (M, c) => ({ mesh: grp(m(cyl(0.15, 0.15, 0.04, 28), M('plastic', c), 0, 0, 0, Math.PI / 2), m(new THREE.CircleGeometry(0.13, 28), M('screen', 0xffffff, { map: clockTex() }), 0, 0, 0.021)), shape: boxS(0.15, 0.15, 0.02), halfH: 0.15 }) },
   chair: { kind: 'wood', hp: 2, pts: 30, mass: 4, bv: 10, size: 0.5, spots: ['floor'], colors: [0xc58b52, 0x8a5a3c],
