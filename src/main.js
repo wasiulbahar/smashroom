@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=38';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=38';
-import { planTour } from './tour.js?v=38';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=38';
-import { buildGear, SCENES } from './scenes.js?v=38';
-import { dentMesh, createItems, DEFS } from './items.js?v=38';
-import * as A from './audio.js?v=38';
-import { preloadItemModels, loading } from './models.js?v=38';
-import { createClayFigure, preloadClayBody } from './clay.js?v=38';
-import { makeArms, swingPose, turn } from './arms.js?v=38';
-import { createReplay } from './replay.js?v=38';
-import { clayBody } from './clay.js?v=38';
+import { blobTex } from './props.js?v=39';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=39';
+import { planTour } from './tour.js?v=39';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=39';
+import { buildGear, SCENES } from './scenes.js?v=39';
+import { WET, makeFlame } from './firewater.js?v=39';
+import { dentMesh, createItems, DEFS } from './items.js?v=39';
+import * as A from './audio.js?v=39';
+import { preloadItemModels, loading } from './models.js?v=39';
+import { createClayFigure, preloadClayBody } from './clay.js?v=39';
+import { makeArms, swingPose, turn } from './arms.js?v=39';
+import { createReplay } from './replay.js?v=39';
+import { clayBody } from './clay.js?v=39';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -101,7 +102,7 @@ function build() {
   pivot = new THREE.Group(); camera.add(pivot); equip(opts.weapon);
   const sea = season(); if (sea && room.pool.length) room.pool = room.pool.concat(SEASON_ITEMS[sea]); // holiday things mixed into the room
   I.batch(room.pool, room.slots, opts.gm === 'build' ? 10 : batchSize());
-  applyWords(); fireworks = []; fwT = 0; room.extra = []; broken = 0; fires = []; fireSnd?.stop(); fireSnd = null; fireLight = null; toys = 0; jumpT = 0; floorHits = []; basement = null; floorY = 0; fall = null; storm = null; hot = []; drawDom = null; if (story) endStory(); stopSprinklers(); cityAlarms.forEach(a => a.sound?.stop()); cityAlarms = [];
+  applyWords(); fireworks = []; fwT = 0; room.extra = []; broken = 0; fires = []; wet = 0; WET.uWet.value = WET.uRain.value = 0; fireSnd?.stop(); fireSnd = null; fireLight = null; toys = 0; jumpT = 0; floorHits = []; basement = null; floorY = 0; fall = null; storm = null; hot = []; drawDom = null; if (story) endStory(); stopSprinklers(); cityAlarms.forEach(a => a.sound?.stop()); cityAlarms = [];
   I.silly = !!opts.silly; if (opts.silly) { world.defaultContactMaterial.restitution = 0.72; if (!room.gravity) world.gravity.set(0, -7.5, 0); }
   spawnPet(); setupZen(); vrRig(); rushT = performance.now() + 4000; pressT = 0; pressSnd?.stop(); pressSnd = null; beltT = 0; boss = null; bossAt = performance.now() + 25000; $('boss').classList.add('hidden');
   I.onBossHit = it => { it.pop = 1; A.at(it.body.position, () => A.SFX[it.def.kind]?.(0.5, 0.7)); shake = Math.max(shake, 0.08); };
@@ -816,8 +817,9 @@ function damageWall(h) {
 // ---------- burst pipes: water sprays out of a hole in an apartment wall and pools on the floor
 let pipes = [];
 const DROP = new THREE.SphereGeometry(1, 6, 4);
+const water = color => S.wettable(new THREE.MeshStandardMaterial({ color, roughness: 0.06, transparent: true, opacity: 0.45, depthWrite: false, alphaMap: markTex('puddle'), polygonOffset: true, polygonOffsetFactor: -3 }), 1, true);
 function burstPipe(p, n, geyser) {
-  const mat = S.mat('liquid', 0x9cc8e8), puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 24), S.mat('liquid', 0x7fa8c8));
+  const mat = S.mat('liquid', 0x9cc8e8), puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 24), S.realistic ? water(0x2a3a44) : S.mat('liquid', 0x7fa8c8));
   puddle.rotation.x = -Math.PI / 2; puddle.position.set(p.x + n.x * 0.6, 0.012, p.z + n.z * 0.6); puddle.scale.setScalar(0.05); scene.add(puddle);
   const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, geyser ? 0.2 : 0.5, 10), S.mat('metal', geyser ? 0x6a6e74 : 0xb87333)); pipe.position.copy(p).addScaledVector(n, geyser ? -0.1 : 0.03); scene.add(pipe); // the copper pipe shows in the hole
   const sound = A.loopAt('spray', p, 0.45);
@@ -918,7 +920,7 @@ function afterBreak(it, p) {
 }
 function spill(p, color, size) {
   const fl = surfaceHit(new THREE.Vector3(p.x, p.y + 0.05, p.z), new THREE.Vector3(0, -1, 0), 3); if (!fl || fl.normal.y < 0.7) return;
-  const mat = S.realistic ? new THREE.MeshStandardMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: 0.82, roughness: 0.16, envMapIntensity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })
+  const mat = S.realistic ? S.wettable(new THREE.MeshStandardMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: color === 0x9cc8e8 ? 0.26 : 0.72, roughness: 0.16, envMapIntensity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 1, true)
     : new THREE.MeshBasicMaterial({ color, alphaMap: markTex('puddle'), transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6.28); m.position.copy(fl.point).y += 0.006; m.scale.setScalar(0.05); scene.add(m);
   spills.push({ m, target: 0.35 + size * 1.6, t: 0 }); A.at(fl.point, () => A.SFX.splash(0.25));
@@ -1610,20 +1612,23 @@ function flameTex() {
   g.fillStyle = gr; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(58, 40, 62, 92, 32, 94); g.bezierCurveTo(2, 92, 6, 40, 32, 2); g.fill();
   return (fireTex = new THREE.CanvasTexture(c));
 }
+const volFire = () => S.realistic && !!S.composer && !vr.on; // flames with depth where the graphics card can take it, flat ones elsewhere
 function ignite(tg, furn) {
   if (!tg || tg.fire || tg.dead || smoke?.on) return; // nothing catches while the sprinklers run
-  const size = furn ? 0.7 : Math.max(0.3, Math.min(0.9, tg.def.size * 1.3)), n = furn ? 6 : 3, sprites = [];
+  const size = furn ? 0.7 : Math.max(0.3, Math.min(0.9, tg.def.size * 1.3)), vol = volFire(), n = vol ? 0 : furn ? 6 : 3, sprites = [];
+  const flame = vol && makeFlame(furn ? 1.5 : size * 1.05, furn ? 1.25 : size * 1.7, furn ? 0.8 : size * 1.05, { steps: S.Q.ssao ? 13 : 9 }); if (flame) { flame.scale.setScalar(0.01); scene.add(flame); }
   for (let i = 0; i < n; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
     s.userData.o = furn ? new THREE.Vector3(rand(-0.6, 0.6), 0, rand(-0.3, 0.3)) : new THREE.Vector3(rand(-0.1, 0.1), 0, rand(-0.1, 0.1)); s.userData.ph = rand(0, 6); s.scale.set(0.01, 0.01, 1); scene.add(s); sprites.push(s); }
-  const f = { tg, furn, sprites, size, t: 0, life: furn ? rand(10, 14) : rand(5, 8), smoke: 0 }; tg.fire = f; fires.push(f);
+  const f = { tg, furn, sprites, flame, size, size0: size, t: 0, life: furn ? rand(10, 14) : rand(5, 8), smoke: 0 }; tg.fire = f; fires.push(f);
 }
 const firePos = f => f.furn ? f.tg.parts[0].position : f.tg.mesh.position;
 function updateFire(dt, now) {
   if (!fireLight || fireLight.parent !== scene) { fireLight = new THREE.PointLight(0xff8a30, 0, 9, 2); scene.add(fireLight); }
   fires = fires.filter(f => {
-    if (f.tg.dead || f.out) { f.sprites.forEach(s => { scene.remove(s); s.material.dispose(); }); f.tg.fire = null; return false; }
+    if (f.tg.dead || f.out) { f.sprites.forEach(s => { scene.remove(s); s.material.dispose(); }); f.flame?.userData.flame.dispose(); f.tg.fire = null; return false; }
     f.t += dt; const p = firePos(f), grow = Math.min(1, f.t / 1.2), top = f.furn ? 0.05 : f.tg.def.size * 0.3;
     f.sprites.forEach((s, i) => { const k = grow * f.size * (0.85 + 0.25 * Math.sin(now * 0.018 + s.userData.ph) + 0.1 * Math.sin(now * 0.041 + i)); s.scale.set(k * 0.75, k * 1.3, 1); s.position.copy(p).add(s.userData.o).y += top + k * 0.5; });
+    if (f.flame) { const fl = f.flame.userData.flame, v = f.furn ? null : f.tg.body?.velocity; f.flame.position.set(p.x, p.y + (f.furn ? 0 : -f.tg.def.size * 0.35), p.z); fl.size(grow * f.size / f.size0); fl.update(now / 1000, Math.min(1, (f.life - f.t) * 1.5 + 0.35), lens, v ? v.x * 0.12 : 0, v ? v.z * 0.12 : 0); }
     if ((f.smoke -= dt) < 0) { f.smoke = 0.35; puff(new THREE.Vector3(p.x, p.y + top + f.size, p.z), 0x2a2622, 1, 0.35 * f.size + 0.2, 0.9, 0.3, 2.2); }
     if (f.t > f.life) { // burnt through
       if (f.furn) { f.tg.hp = 0; collapse(f.tg, new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)).normalize()); }
@@ -1745,7 +1750,7 @@ function powerCut(off) {
 let hot = [];
 function heatBody(body, r) {
   const h = hot.find(q => q.body === body); if (h) { h.until = performance.now() + 8000; return; }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); scene.add(s);
+  const s = volFire() ? makeFlame(r * 2.6, r * 4.2, r * 2.6, { steps: 9 }) : new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); scene.add(s);
   hot.push({ body, r, s, until: performance.now() + 8000 }); A.at(body.position, () => A.SFX.whoosh(false));
 }
 function updateHot(now) {
@@ -1753,7 +1758,7 @@ function updateHot(now) {
     for (const f of fires) if (firePos(f).distanceTo(b.position) < r + (f.furn ? 0.9 : 0.5)) { heatBody(b, r); break; }
   hot = hot.filter(h => {
     if (now > h.until || !h.body.world) { scene.remove(h.s); h.s.material.dispose(); return false; }
-    const p = h.body.position, k = h.r * 2.4 * (0.85 + 0.2 * Math.sin(now * 0.02)); h.s.scale.set(k * 0.8, k * 1.3, 1); h.s.position.set(p.x, p.y + h.r * 0.5, p.z);
+    const p = h.body.position, k = h.r * 2.4 * (0.85 + 0.2 * Math.sin(now * 0.02)), fl = h.s.userData.flame; if (fl) { const v = h.body.velocity; h.s.position.set(p.x, p.y - h.r * 0.9, p.z); fl.update(now / 1000, 1, lens, v.x * 0.1, v.z * 0.1); } else { h.s.scale.set(k * 0.8, k * 1.3, 1); h.s.position.set(p.x, p.y + h.r * 0.5, p.z); }
     for (const it of I.list) if (!it.fire && burnable(it) && it.body.position.distanceTo(p) < h.r + 0.45) ignite(it);
     for (const fu of room.furniture) if (!fu.dead && !fu.fire && fu.parts[0].position.distanceTo(p) < h.r + 0.9) ignite(fu, true);
     return true; });
@@ -1797,6 +1802,13 @@ function updateSprinklers(dt, now) {
     for (const f of fires) if (f.t > 0.5 && Math.random() < dt * 0.9) { f.out = true; puff(firePos(f).clone().add({ x: 0, y: 0.3, z: 0 }), 0xe8e8ec, 3, 0.5, 0.8, 0.5, 1.4); }
     if (now - smoke.on > 12000) stopSprinklers();
   }
+}
+// how wet the floor is: sprinklers and rain soak it, then it dries. Also decides whether the mirror image is worth drawing
+let wet = 0;
+function updateWet(dt) {
+  if (!S.realistic) return; const rain = room.day ? room.day.rain : smoke?.on ? 1 : 0; wet = Math.max(0, Math.min(1, room.day ? Math.max(rain, wet - dt / 60) : wet + (rain ? dt / 9 : -dt / 45)));
+  WET.uWet.value = wet; WET.uRain.value = rain; const M = S.mirror; const close = (m, r) => Math.hypot(m.position.x - player.x, m.position.z - player.z) < r; M.hide = [pivot, arms?.group]; M.far = room.open ? 75 : 80;
+  M.on = !vr.on && floorY === 0 && (wet > 0.05 && (room.shine >= 0 || room.day) || room.shine > 0 || !!room.zen || !room.open && (spills.some(p => close(p.m, 3)) || pipes.some(P => close(P.puddle, 6))));
 }
 function stopSprinklers() { smoke?.hiss?.stop(); smoke = null; }
 let cityAlarms = [];
@@ -2419,7 +2431,7 @@ function stayInside() { // keep the player in the room, or in any space opened u
   player.x = best[0]; player.z = best[1];
 }
 function updateRooms(dt, now) {
-  updateBoss(now); updateMachines(dt, now); updateFire(dt, now); updateTramps(now); updateFloor(dt, now); updateStorm(now); updateHot(now); updateDraw(); updateSprinklers(dt, now); updateCityAlarms(now); updatePet(dt, now); updateZen(dt, now); updateStory(dt, now); updateDisco(now); updateFireworks(dt, now); updateMic(dt, now);
+  updateBoss(now); updateMachines(dt, now); updateFire(dt, now); updateTramps(now); updateFloor(dt, now); updateStorm(now); updateHot(now); updateDraw(); updateSprinklers(dt, now); updateWet(dt); updateCityAlarms(now); updatePet(dt, now); updateZen(dt, now); updateStory(dt, now); updateDisco(now); updateFireworks(dt, now); updateMic(dt, now);
   if (museumAlarm) { museumAlarm.light.intensity = Math.floor(now / 300) % 2 ? (S.realistic ? 60 : 25) : 0; if (now > museumAlarm.until) { museumAlarm.sound?.stop(); museumAlarm.light.intensity = 0; museumAlarm.done = true; } }
   for (const B of breaches) {
     if (now > B.until) { if (B.sound) { B.sound.stop(); B.sound = null; banner('Breach sealed'); } continue; }
@@ -3168,4 +3180,4 @@ $('vrBtn').onclick = () => enterVR();
 renderMode();
 opts.mode = 'stylized'; build(); opts.mode = null; // background behind the first screen
 renderer.setAnimationLoop(frame); // the same loop drives the screen and a VR headset
-window.__smash = { get gear() { return gear; }, get finale() { return finale; }, get tour() { return tour; }, set timeLeft(v) { timeLeft = v; }, get story() { return story; }, startJob, openCareer, JOBS, endTour, SCENES, A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
+window.__smash = { burstPipe, spill, ignite, get fires() { return fires; }, set wet(v) { wet = v; }, get gear() { return gear; }, get finale() { return finale; }, get tour() { return tour; }, set timeLeft(v) { timeLeft = v; }, get story() { return story; }, startJob, openCareer, JOBS, endTour, SCENES, A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return traffic; }, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };

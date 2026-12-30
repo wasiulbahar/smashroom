@@ -3,7 +3,7 @@
 // the third-person view and the mini-map; the sky, sun, street lights and rain run here as a room update.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { canvasTex } from './style.js?v=38';
+import { canvasTex } from './style.js?v=39';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -41,7 +41,7 @@ export function buildCity(ctx, K, { spray }) {
   const mapRects = [], lampSpots = [], cars = [], heads = [], merge = []; // merge: static meshes drawn as a few big batches
   const L = HALF * 2;
   // ground, roads and markings
-  const asphalt = S.surface('asphalt', 52, 52);
+  const asphalt = S.wettable(S.surface('asphalt', 52, 52));
   K.box(L + 30, 0.2, L + 30, asphalt, 0, -0.1, 0, { cast: false });
   mapRects.push([-HALF - 15, -HALF - 15, HALF + 15, HALF + 15, '#3a3a40']);
   const dashes = canvasTex(32, 512, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#e8d070'; for (let y = 0; y < h; y += 128) g.fillRect(12, y, 8, 64); });
@@ -185,9 +185,9 @@ export function buildCity(ctx, K, { spray }) {
   if (R) { sky = new Sky(); sky.scale.setScalar(4000); scene.add(sky); Object.assign(sky.material.uniforms, {}); sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6; sky.material.uniforms.mieCoefficient.value = 0.004; sky.material.uniforms.mieDirectionalG.value = 0.8; }
   const FAR = LOW ? 170 : 340; scene.fog = new THREE.Fog(0x9ab0c8, 60, FAR);
   const pool = []; for (let i = 0; i < (LOW ? 3 : 6); i++) { const l = new THREE.PointLight(0xffd7a0, 0, 22, 1.6); scene.add(l); pool.push(l); } // street lights near you
-  const rainGeo = new THREE.BufferGeometry(), N = LOW ? 900 : 2600, rp = new Float32Array(N * 3); for (let i = 0; i < N; i++) { rp[i * 3] = rand(-25, 25); rp[i * 3 + 1] = rand(0, 22); rp[i * 3 + 2] = rand(-25, 25); }
+  const rainGeo = new THREE.BufferGeometry(), N = LOW ? 900 : 2600, rp = new Float32Array(N * 6); for (let i = 0; i < N; i++) { const j = i * 6, len = rand(0.25, 0.6); rp[j] = rp[j + 3] = rand(-25, 25); rp[j + 1] = rand(0, 22); rp[j + 4] = rp[j + 1] + len; rp[j + 2] = rp[j + 5] = rand(-25, 25); }
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-  const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0xc8d8f0, size: 0.1, transparent: true, opacity: 0.7, depthWrite: false })); rain.visible = false; rain.frustumCulled = false; scene.add(rain);
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xc8d8f0, transparent: true, opacity: 0.4, depthWrite: false })); rain.visible = false; rain.frustumCulled = false; scene.add(rain);
   const day = { t: 0.66, len: 420, rain: 0, rainTarget: 0, nextWeather: rand(90, 160) }; // 0.25 sunrise, 0.5 noon, 0.75 sunset; a full day takes 7 minutes
   const follow = { x: 0, z: 0 };
   const bgDay = new THREE.Color(0x9ac0e0), bgDusk = new THREE.Color(0xe08a5a), bgNight = new THREE.Color(0x070912), tmp = new THREE.Color();
@@ -211,9 +211,9 @@ export function buildCity(ctx, K, { spray }) {
     // weather: now and then a shower rolls through; roads go dark and shiny
     day.nextWeather -= dt; if (day.nextWeather <= 0) { day.rainTarget = day.rainTarget > 0 ? 0 : rand(0.6, 1); day.nextWeather = day.rainTarget ? rand(50, 90) : rand(120, 220); }
     day.rain += Math.sign(day.rainTarget - day.rain) * Math.min(Math.abs(day.rainTarget - day.rain), dt * 0.08);
-    rain.visible = day.rain > 0.05; rain.material.opacity = 0.7 * day.rain; rain.position.set(follow.x, 0, follow.z);
-    if (rain.visible) { const a = rainGeo.attributes.position; for (let i = 0; i < N; i++) { let y = a.getY(i) - dt * 18; if (y < 0) y += 22; a.setY(i, y); } a.needsUpdate = true; }
-    if (R) { asphalt.roughness = 1 - day.rain * 0.75; asphalt.color.setScalar(1 - day.rain * 0.35); asphalt.envMapIntensity = S.envI * (0.7 + day.rain * 1.4); }
+    rain.visible = day.rain > 0.05; rain.material.opacity = 0.4 * day.rain * (0.35 + 0.65 * lightK); rain.position.set(follow.x, 0, follow.z);
+    if (rain.visible) { const a = rainGeo.attributes.position; for (let i = 0; i < N; i++) { let y = a.getY(i * 2) - dt * 18, l = a.getY(i * 2 + 1) - a.getY(i * 2); if (y < 0) y += 22; a.setY(i * 2, y); a.setY(i * 2 + 1, y + l); } a.needsUpdate = true; }
+    if (R) { asphalt.envMapIntensity = S.envI * (0.7 + day.rain * 0.5); }
     else asphalt.color.setScalar(1 - day.rain * 0.3);
   });
   return { mapRects, cars, day, follow, signals, far: LOW ? 220 : 420 };

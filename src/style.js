@@ -7,7 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=38';
+import { generate } from './surfaces.js?v=39';
+import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=39';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -193,6 +194,8 @@ export function makeStyle(name, renderer, quality) {
   };
 
   S.lit = m => realistic ? lit(m) : m;
+  S.wettable = (m, shine, pool) => realistic ? wettable(m, shine, pool) : m;
+  S.mirror = { on: false, y: 0, hide: [], far: 80 }; // main.js says when something shiny could be in view
   S.outline = (obj, k = 1.05) => {
     if (realistic) return obj;
     const list = []; obj.traverse(m => { if (m.isMesh && !m.userData.ol && !m.userData.noOutline) list.push(m); });
@@ -216,7 +219,7 @@ export function makeStyle(name, renderer, quality) {
   // Light bouncing round the room: photograph the room from its middle in every direction and light everything with that,
   // a few times over, so each picture has the bounces before it. Then set the exposure the way an eye would adapt.
   S.bake = (scene, at, hide = [], twice = true) => {
-    if (!realistic || !scene.environment || scene.environment === envTex) return;
+    if (!realistic || !scene.environment || scene.environment === envTex) return; noMirror();
     const seen = hide.filter(o => o && o.visible); seen.forEach(o => { o.visible = false; });
     const pm = new THREE.PMREMGenerator(renderer), holder = new THREE.Scene(), old = S.baked, tm = renderer.toneMapping;
     holder.position.set(-at.x, -at.y, -at.z); // the generator looks out from the origin, so move the room round it
@@ -227,6 +230,7 @@ export function makeStyle(name, renderer, quality) {
   };
   const HALF = THREE.DataUtils, GLINT = 5;
   S.expose = (scene, at, yaw = 0) => {
+    noMirror();
     if (!realistic || scene.environment === envTex) { if (realistic) { S.exposure = S.mood; renderer.toneMappingExposure = S.mood; } return; }
     const w = 40, h = 24, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera(75, w / h, 0.1, 100), px = new Uint16Array(w * h * 4), tone = [0, 0, 0]; let sum = 0, n = 0; cam.rotation.order = 'YXZ'; cam.position.set(at.x, 1.6, at.z);
     for (let k = 0; k < 4; k++) { cam.rotation.set(-0.12, yaw + k * Math.PI / 2, 0); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); const wt = k ? 1 : 3;
@@ -248,7 +252,7 @@ export function makeStyle(name, renderer, quality) {
       const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio(), c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w * pr, h * pr, THREE.UnsignedIntType) })); c.setPixelRatio(pr); // samples: smooth edges
       c.addPass(new RenderPass(scene, camera));
       const mb = S.blurPass = new ShaderPass(BLUR), draw = mb.render; mb.enabled = false; mb.render = (R, w2, r2) => { mb.uniforms.tDepth.value = r2.depthTexture; draw.call(mb, R, w2, r2); }; c.addPass(mb); last = null;
-      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; const hide = ao.overrideVisibility; ao.overrideVisibility = () => { hide.call(ao); scene.traverse(o => { if (o.isMesh && o.material.isShaderMaterial) o.visible = false; }); }; c.addPass(ao); // beams of light cast no shade
+      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; const hide = ao.overrideVisibility; ao.overrideVisibility = () => { hide.call(ao); ao.scene.traverse(o => { if (o.isMesh && o.material.isShaderMaterial) o.visible = false; }); }; c.addPass(ao); // beams of light cast no shade
       }
       c.addPass(S.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, GLINT / S.exposure)); S.bloom.materialHighPassFilter.fragmentShader = GLOW_PICK;
       c.addPass(new OutputPass());
@@ -274,7 +278,9 @@ export function makeStyle(name, renderer, quality) {
   }
   S.resize = (w, h) => S.composer && S.composer.setSize(w, h);
   S.render = (scene, camera, t) => {
-    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; smear(camera); S.composer.render(); } else renderer.render(scene, camera); // the camera can change (third person, driving)
+    scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // once is enough for the mirror, the picture and the shading pass
+    WET.uTime.value = t % 1000; FIRE_EV.value = Math.pow(S.exposure, 0.8); if (S.composer && S.mirror.on) drawMirror(renderer, scene, camera, { ...S.mirror, scale: S.Q.ssao ? 0.6 : 0.4, every: (S.Q.ssao ? 1 : 2) + (S.mirror.far < 80 ? 1 : 0) }); else if (WET.uMirK.value) noMirror();
+    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; smear(camera); S.composer.render(); } else renderer.render(scene, camera); scene.matrixWorldAutoUpdate = true; // the camera can change (third person, driving)
   };
   return S;
 }

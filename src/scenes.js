@@ -1,12 +1,13 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=38';
+import { canvasTex } from './style.js?v=39';
+import { makeFlame } from './firewater.js?v=39';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=38';
-import { loadModel, fitInto } from './models.js?v=38';
-import { sky, generate } from './surfaces.js?v=38';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=38';
+import { buildCity } from './city.js?v=39';
+import { loadModel, fitInto } from './models.js?v=39';
+import { sky, generate } from './surfaces.js?v=39';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=39';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -42,7 +43,7 @@ function kit({ scene, world, S, items }) {
   // floor, four walls, ceiling. texture repeats roughly once per 2 m
   K.room = (w, d, h, floor, wall, ceil, o = {}) => {
     const t = o.t || 2, oz = o.oz || 0; // oz: the room's centre along z (rooms grow toward the front and keep their back wall)
-    K.box(w, 0.2, d, S.surface(floor, w / t, d / t, o.floorTint), 0, -0.1, oz, { cast: false });
+    const shine = POLISH[floor] || 0; K.shine = shine; K.box(w, 0.2, d, S.wettable(S.surface(floor, w / t, d / t, o.floorTint), shine), 0, -0.1, oz, { cast: false });
     const wm = S.surface(wall, w / t, h / t, o.wallTint), wm2 = S.surface(wall, d / t, h / t, o.wallTint);
     if (!o.noBack) K.box(w, h, 0.2, wm, 0, h / 2, oz - d / 2 - 0.1, { cast: false });
     K.box(w, h, 0.2, wm, 0, h / 2, oz + d / 2 + 0.1, { cast: false });
@@ -195,6 +196,7 @@ function sign(lines, bg, fg, w = 512, h = 384) {
 
 const MIXED = ['gascan', 'pillow', 'cardbox', 'papers', 'bottle', 'bottle', 'cup', 'wineglass', 'vase', 'plate', 'platestack', 'mug', 'bowl', 'teapot', 'pot', 'keyboard', 'monitor', 'tv', 'printer', 'laptop', 'phone', 'lamp', 'speaker', 'clock', 'frame', 'chair', 'stool', 'pan', 'jar', 'microwave'];
 
+const POLISH = { marble: 0.9, porcelain: 0.6, hull: 0.35, carpet: -1 }; // floors that mirror the room when dry
 let _mote = null; const moteTex = () => _mote ||= canvasTex(32, 32, c => { const r = c.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 32, 32); });
 
 export const SCENES = {
@@ -287,9 +289,10 @@ export const SCENES = {
       K.room(9, 13, 3.4, 'oldWood', 'wallpaper', 'oldWood', { floorTint: K.v(0xc89878, undefined), wallTint: K.v(0xc8a8a0, undefined), ceilTint: 0x3a2a20, oz: 2 });
       scene.background = new THREE.Color(K.v(0x07060a, 0x1a1028)); scene.fog = new THREE.FogExp2(K.v(0x0c0a12, 0x1a1028), K.v(0.09, 0.05));
       const stone = S.surface('blockWall', 1, 1, 0x9a8f88), dark = S.mat('wood', 0x3a2618), wood = S.surface('oldWood', 1, 1, 0x8a6a50);
-      K.box(2.2, 1.4, 0.6, stone, 0, 0.7, -4.2); K.box(2.6, 0.12, 0.75, dark, 0, 1.46, -4.15, { outline: true }); K.box(1.1, 0.8, 0.2, S.mat('emissive', 0x140805), 0, 0.5, -3.95, { phys: false });
+      K.box(2.2, 1.4, 0.6, stone, 0, 0.7, -4.2); K.box(2.6, 0.12, 0.75, dark, 0, 1.46, -4.15, { outline: true }); K.box(1.1, 0.8, 0.2, S.mat('emissive', K.v(0x010000, 0x140805)), 0, 0.5, -3.95, { phys: false });
       K.obstacles.push([-1.3, 1.3, -4.5, -3.8]);
-      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.5, 8), S.mat('emissive', 0xff7a20)); fire.position.set(0, 0.35, -3.98); scene.add(fire);
+      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.5, 8), S.mat('emissive', 0xff7a20)); fire.position.set(0, 0.35, -3.98); scene.add(fire); let hearth = null;
+      if (S.realistic && S.Q.post) { fire.visible = false; hearth = makeFlame(1.15, 0.95, 0.4, { gain: 2.1, steps: S.Q.ssao ? 14 : 10 }); hearth.position.set(0, 0.15, -3.74); scene.add(hearth); for (const [x, ry, y] of [[-0.12, 0.25, 0.1], [0.14, -0.3, 0.1], [0, 1.45, 0.19]]) { const l = K.cyl(0.055, 0.6, S.mat('screen', 0x0c0603), x, y, -3.72, { phys: false, outline: false }); l.rotation.set(0, ry, Math.PI / 2); } }
       const fl = K.light('point', K.v(0xffa864, 0xff8a3a), K.v(18, 7), 0, 0.7, -3.6, { dist: 10 });
       for (let i = 0; i < 5; i++) K.slots.push({ x: -0.9 + i * 0.45, y: 1.52, z: -4.15, k: 'shelf', max: 0.32 });
       K.table(0, -0.8, 3, 1.2, 0.8, wood, dark);
@@ -315,7 +318,7 @@ export const SCENES = {
       K.hemi(0x7a86b8, 0x201c28, K.v(1, 0.6));
       const moon = K.light('dir', 0x8fa8ff, K.v(0.6, 0.6), 6, 6, 3, { target: [0, 0, 0], shadow: true, size: 6 });
       K.fixed('window', 4.43, 1.9, 3, -Math.PI / 2, { w: 1, h: 1.2 }); K.shaft(4.35, 2, 3, 0.95, 0.85, 3.4, -0.84, Math.atan2(-6, -3), 0x9db4ff, 0.3); // moonlight
-      K.updates.push((t) => {
+      K.updates.push((t, dt, cam) => { hearth?.userData.flame.update(t, 0.9 + Math.sin(t * 7) * 0.08, cam);
         fl.intensity = K.v(18, 7) * (0.75 + Math.sin(t * 13) * 0.08 + Math.random() * 0.17); fire.scale.y = 0.9 + Math.random() * 0.3;
         flames.forEach((l, i) => l.intensity = K.v(3.5, 1.5) * (0.8 + Math.sin(t * (9 + i)) * 0.1 + Math.random() * 0.1));
         moon.intensity = Math.random() < 0.0025 ? K.v(9, 4) : Math.max(K.v(0.6, 0.6), moon.intensity * 0.85);
@@ -570,7 +573,7 @@ export const SCENES = {
       else scene.background = sky;
       scene.fog = new THREE.Fog(0xc8ccd0, 12, 32);
       // a pond with stepping stones, raked rings around three rocks, stone lanterns, a low wooden deck
-      const pond = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), K.v(new THREE.MeshStandardMaterial({ color: 0x1a3a38, roughness: 0.05, transparent: true, opacity: 0.82 }), S.mat('glass', 0x4a7a8a))); if (S.realistic) for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, e = new THREE.Mesh(rock(rand(0.16, 0.27), undefined, 0.6), S.mat('stone', pick([0x7a7672, 0x8a8680, 0x6a6864]))); e.position.set(3.6 + Math.cos(a) * 1.9, 0.02, -3.2 + Math.sin(a) * 1.9); e.rotation.y = a; e.castShadow = e.receiveShadow = true; scene.add(e); } pond.rotation.x = -Math.PI / 2; pond.position.set(3.6, 0.012, -3.2); pond.receiveShadow = true; scene.add(pond);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), K.v(S.wettable(new THREE.MeshStandardMaterial({ color: 0x1a3a38, roughness: 0.05, transparent: true, opacity: 0.94 }), 1, true), S.mat('glass', 0x4a7a8a))); if (S.realistic) for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, e = new THREE.Mesh(rock(rand(0.16, 0.27), undefined, 0.6), S.mat('stone', pick([0x7a7672, 0x8a8680, 0x6a6864]))); e.position.set(3.6 + Math.cos(a) * 1.9, 0.02, -3.2 + Math.sin(a) * 1.9); e.rotation.y = a; e.castShadow = e.receiveShadow = true; scene.add(e); } pond.rotation.x = -Math.PI / 2; pond.position.set(3.6, 0.012, -3.2); pond.receiveShadow = true; scene.add(pond);
       K.obstacles.push([1.9, 5.3, -4.9, -1.5]);
       for (const [x, z, r] of [[-3.5, -3, 0.6], [-2.6, -2.2, 0.35], [-4.2, -1.8, 0.28], [1.2, 2.6, 0.45]]) { const bl = K.cyl(r, r * 1.2, S.mat('stone', 0x7a7672), x, r * 0.5, z, { rt: r * 0.6, seg: 7 }); if (S.realistic) { bl.geometry.dispose(); bl.geometry = rock(r * 1.15, undefined, 0.8); }
         const ring = new THREE.Mesh(new THREE.RingGeometry(r + 0.25, r + 0.3, 40), S.mat('paint', 0xb8aa8a)); ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.01, z); scene.add(ring); K.obstacles.push([x - r, x + r, z - r, z + r]); }
