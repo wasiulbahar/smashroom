@@ -84,6 +84,18 @@ export const play = (set, g = 1, rate = 1) => smp(set, g, rate);
 export function tone(f, dur, g, delay = 0) { if (!ac) return; const t0 = now() + delay; tn(t0, f, dur, g, 'triangle'); tn(t0, f * 2, dur * 0.6, g * 0.3, 'sine'); tn(t0, f * 3, dur * 0.3, g * 0.12, 'sine'); } // a struck string, roughly // a recording at the current A.at() position
 // a smoke detector: a piezo beeper, three short beeps
 export function smokeBeep() { if (!ac) return; const t = now(); for (let k = 0; k < 3; k++) tn(t + k * 0.5, 3150, 0.28, 0.05, 'square', B()); }
+// a car horn: two steel membranes a third apart, driven hard, with the echo of the street
+export function carHorn(k = 0.8) {
+  if (!ac) return; const t = now(), twice = Math.random() < 0.4, f = 300 + 125 * k, out = ac.createGain(), mix = ac.createGain(), dirt = ac.createWaveShaper(), body = ac.createBiquadFilter(), bell = ac.createBiquadFilter(), top = ac.createBiquadFilter();
+  dirt.curve = Float32Array.from({ length: 512 }, (_, i) => { const x = i / 255.5 - 1; return Math.tanh(x * 5 + 0.35) - 0.33; }); body.type = 'highpass'; body.frequency.value = 340; bell.type = 'peaking'; bell.frequency.value = 2500; bell.Q.value = 0.9; bell.gain.value = 11; top.type = 'lowpass'; top.frequency.value = 6500;
+  mix.connect(dirt).connect(body).connect(bell).connect(top).connect(out); out.gain.value = 0.07; out.connect(B());
+  for (const [d, g] of [[0.047, 0.3], [0.083, 0.24], [0.131, 0.2], [0.21, 0.13], [0.34, 0.08], [0.52, 0.045]]) { const e = ac.createDelay(1), l = ac.createBiquadFilter(), v = ac.createGain(); e.delayTime.value = d; l.type = 'lowpass'; l.frequency.value = 2600 - d * 3000; v.gain.value = g; top.connect(e).connect(l).connect(v).connect(out); }
+  for (const [d, len] of twice ? [[0, 0.16], [0.25, 0.38]] : [[0, 0.4 + Math.random() * 0.6]]) for (const n of [f, f * 1.26]) {
+    const o = ac.createOscillator(), g = ac.createGain(), w = ac.createOscillator(), wg = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(n * 0.93, t + d); o.frequency.exponentialRampToValueAtTime(n, t + d + 0.05); o.frequency.linearRampToValueAtTime(n * 0.992, t + d + len + 0.06);
+    w.frequency.value = 23 + Math.random() * 14; wg.gain.value = n * 0.006; w.connect(wg).connect(o.frequency); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.5, t + d + 0.025); g.gain.setValueAtTime(0.45, t + d + len); g.gain.exponentialRampToValueAtTime(0.001, t + d + len + 0.07);
+    o.connect(g).connect(mix); for (const q of [o, w]) { q.start(t + d); q.stop(t + d + len + 0.1); }
+  }
+}
 // silly mode: cartoon sounds, made on purpose to sound like a cartoon
 export const SILLY = {
   boing() { if (!ac) return; const t = now(), o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), g = ac.createGain(); o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.6);

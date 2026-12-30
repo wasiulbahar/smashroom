@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JOBS, UPGRADES, fresh, lockOf, nextJob, starsOf, settle, buy, totalStars } from '../src/career.js';
 import { planTour } from '../src/tour.js';
+import { makeTraffic } from '../src/traffic.js';
 
 const c = fresh(), G = (a, b, d) => [{ done: a }, { avoid: true, failed: !b }, { done: d }];
 assert.equal(nextJob(c), JOBS[0]); assert.ok(lockOf(c, JOBS[1]));
@@ -19,4 +20,8 @@ const obstacles = [[-1, 1, -1, 1], [2, 4, -5, 5]], bounds = [-5, 5, -5, 5], insi
 for (let n = 0; n < 200; n++) { const mess = Array.from({ length: 60 }, () => [Math.random() * 10 - 5, Math.random() * 10 - 5]), p = planTour({ bounds, obstacles, mess, start: { x: 0, z: 3 } }); assert.ok(p.length > 1);
   for (let i = 1; i < p.length; i++) for (let k = 0; k <= 20; k++) { const x = p[i - 1].x + (p[i].x - p[i - 1].x) * k / 20, z = p[i - 1].z + (p[i].z - p[i - 1].z) * k / 20; assert.ok(!inside(x, z) && Math.abs(x) < 5 && Math.abs(z) < 5, 'never walks through furniture'); } }
 assert.equal(planTour({ bounds: [0, 1, 0, 1], obstacles: [], mess: [], start: { x: 0.5, z: 0.5 } }).length, 1, 'nowhere to walk: stay put');
+// twenty minutes of city traffic, with a wreck in one lane: nobody crashes, nobody is stuck for good
+let clock = 0; const T = makeTraffic(a => { const p = clock % 20; return (a === 'ns' ? p < 8 : p >= 10 && p < 18) ? 'green' : (a === 'ns' ? p < 10 : p >= 18) ? 'yellow' : 'red'; }), wreck = [{ x: 51.8, z: 25, hx: 1, hz: 2.2 }], stood = new Map(); for (let i = 0; i < 18; i++) T.add({ len: i % 8 ? 4.3 : 9 });
+for (let f = 0; f < 36000; f++) { clock += 1 / 30; T.step(1 / 30, wreck); for (const c of T.cars) { const w = c.v < 0.3 ? (stood.get(c) || 0) + 1 / 30 : 0; stood.set(c, w); assert.ok(w < 90, 'no gridlock'); if (c.wait > 14) T.move(c); }
+  if (f % 5 === 0) for (const a of T.cars) for (const b of T.cars) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 1.4, 'cars never drive through each other'); }
 console.log('ok');

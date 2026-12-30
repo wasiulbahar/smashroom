@@ -1,13 +1,13 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=39';
-import { makeFlame } from './firewater.js?v=39';
+import { canvasTex } from './style.js?v=40';
+import { makeFlame } from './firewater.js?v=40';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=39';
-import { loadModel, fitInto } from './models.js?v=39';
-import { sky, generate } from './surfaces.js?v=39';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=39';
+import { buildCity } from './city.js?v=40';
+import { loadModel, fitInto } from './models.js?v=40';
+import { sky, generate } from './surfaces.js?v=40';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=40';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];

@@ -3,7 +3,8 @@
 // the third-person view and the mini-map; the sky, sun, street lights and rain run here as a room update.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { canvasTex } from './style.js?v=39';
+import { canvasTex } from './style.js?v=40';
+import { makeBlocks } from './blocks.js?v=40';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -36,6 +37,7 @@ function facade(w, h, mat) {
   return new THREE.Mesh(geo, mat);
 }
 
+const SKY = { uNight: { value: 0 }, uRain: { value: 0 }, uDrift: { value: 0 }, uDusk: { value: 0 } };
 export function buildCity(ctx, K, { spray }) {
   const { scene, S } = ctx, R = S.realistic, LOW = S.quality === 'low';
   const mapRects = [], lampSpots = [], cars = [], heads = [], merge = []; // merge: static meshes drawn as a few big batches
@@ -54,7 +56,7 @@ export function buildCity(ctx, K, { spray }) {
   const skins = [S.surface('brick', 6, 8), S.surface('plaster', 6, 8, R ? 0xd8cbb0 : 0xc8b8d8), S.surface('blockWall', 6, 8, R ? 0xb8b0a4 : 0x8a8494), S.surface('concreteFloor', 6, 8, R ? 0x9a948c : 0x6b6670), S.surface('brick', 6, 8, 0xc8a890)];
   const wt = windowTextures();
   const winMat = new THREE.MeshStandardMaterial({ map: wt.map, transparent: true, roughness: 0.18, metalness: 0.35, emissiveMap: wt.glow, emissive: 0xffffff, emissiveIntensity: 0, envMapIntensity: 1.2, polygonOffset: true, polygonOffsetFactor: -1 });
-  const neonSigns = [];
+  const neonSigns = [], B = R ? makeBlocks({ scene, S, K, merge }) : null; // Realistic buildings follow the rules in blocks.js
 
   const shop = (x, z, nx, nz, len) => { // a shopfront on a street-facing wall: lit interior, breakable window, neon sign
     const ry = Math.atan2(nx, nz), col = pick(['#ffc531', '#ff4f9a', '#2fd1c0', '#b06aff', '#ff7a2a', '#6ab8ff', '#7aff6a']);
@@ -69,17 +71,18 @@ export function buildCity(ctx, K, { spray }) {
     merge.push(K.box(w + 0.6, 0.1, 0.9, S.mat('paint', new THREE.Color(col).getHex()), x + nx * 0.45, WALK + 2.45, z + nz * 0.45, { ry, phys: false })); // awning
   };
   const building = (x, z, w, d, h, cx, cz, shops = true) => {
-    const skin = pick(skins);
+    const nx = Math.sign(x - cx) || 1, nz = Math.sign(z - cz) || 1, side = Math.abs(x - cx) > Math.abs(z - cz) || B && shops && Math.random() < 0.5, floors = B ? shops ? h : 1 : 0, kind = B && (shops ? B.kind(floors) : 'office'), skin = B ? B.skin(kind) : pick(skins);
+    if (B) h = kind === 'tower' && floors > 10 || kind === 'stone' && floors > 8 ? 4 + (Math.ceil(floors * 0.6) - 1) * 3.2 + 0.6 : 4 + (floors - 1) * 3.2 + (floors > 1 ? 0.6 : 0);
     merge.push(K.box(w, h, d, skin, x, WALK + h / 2, z, { cast: true }));
     K.obstacles.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
     mapRects.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, '#6a6470']);
+    if (B) { B.raise({ x, z, w, d, floors, kind, skin, street: shops ? [[nx, 0], [0, nz]] : [[0, 1]], shop: shops ? side ? [nx, 0] : [0, nz] : null }); if (shops) side ? shop(x + nx * w / 2, z, nx, 0, d) : shop(x, z + nz * d / 2, 0, nz, w); return; }
     const up = h - 4.2; // window bands above the ground floor
     if (up > 2) for (const [nx, nz, fw] of [[1, 0, d], [-1, 0, d], [0, 1, w], [0, -1, w]]) {
       const f = facade(fw - 0.6, up, winMat); f.position.set(x + nx * (w / 2 + 0.02), WALK + 4 + up / 2, z + nz * (d / 2 + 0.02)); f.rotation.y = Math.atan2(nx, nz); f.receiveShadow = true; scene.add(f); merge.push(f);
     }
     merge.push(K.box(w + 0.3, 0.4, d + 0.3, S.mat('stone', 0x8a8580), x, WALK + h + 0.2, z, { phys: false })); // roof parapet
-    if (shops) { const nx = Math.sign(x - cx) || 1, nz = Math.sign(z - cz) || 1;
-      if (Math.abs(x - cx) > Math.abs(z - cz)) shop(x + nx * w / 2, z, nx, 0, d); else shop(x, z + nz * d / 2, 0, nz, w); }
+    if (shops) { if (side) shop(x + nx * w / 2, z, nx, 0, d); else shop(x, z + nz * d / 2, 0, nz, w); }
   };
   const sidewalk = (cx, cz, mat = walkMat) => { merge.push(K.box(BLOCK, WALK, BLOCK, mat, cx, WALK / 2, cz, { cast: false })); mapRects.push([cx - BLOCK / 2, cz - BLOCK / 2, cx + BLOCK / 2, cz + BLOCK / 2, '#8a8690']); };
   const floorSlots = (cx, cz) => { for (const s of [-1, 1]) for (let t = -15; t <= 15; t += 7.5) { K.slots.push({ x: cx + s * 17.4, y: WALK, z: cz + t, k: 'floor' }); K.slots.push({ x: cx + t, y: WALK, z: cz + s * 17.4, k: 'floor' }); } };
@@ -91,6 +94,7 @@ export function buildCity(ctx, K, { spray }) {
     if (id === '-75,-75') { // the park: grass, trees, benches, a fountain
       sidewalk(cx, cz, S.mat('fabric', R ? 0x4a6a2e : 0x5a9a3a)); mapRects.push([cx - 17, cz - 17, cx + 17, cz + 17, '#4a8a3a']);
       for (let i = 0; i < 16; i++) { const x = cx + rand(-15, 15), z = cz + rand(-15, 15); if (Math.hypot(x - cx, z - cz) < 5) continue;
+        if (B) { B.tree(x, z, rand(1.2, 1.7)); continue; }
         merge.push(K.cyl(0.18, 3, S.mat('wood', 0x5a3a24), x, WALK + 1.5, z, { outline: false, seg: 8 })); const crown = new THREE.Mesh(new THREE.SphereGeometry(rand(1.6, 2.4), 12, 10), S.mat('fabric', pick([0x3f6a2a, 0x4f7a34, 0x365a22]))); crown.position.set(x, WALK + 3.8, z); crown.castShadow = true; scene.add(crown); merge.push(crown); K.obstacles.push([x - 0.3, x + 0.3, z - 0.3, z + 0.3]); }
       K.cyl(3, 0.6, S.mat('stone', 0xb0aaa2), cx, WALK + 0.3, cz); K.obstacles.push([cx - 3, cx + 3, cz - 3, cz + 3]); const water = new THREE.Mesh(new THREE.CircleGeometry(2.7, 32), S.mat('liquid', 0x6aa8c8)); water.rotation.x = -Math.PI / 2; water.position.set(cx, WALK + 0.62, cz); scene.add(water);
       for (const [x, z, ry] of [[cx - 8, cz, Math.PI / 2], [cx + 8, cz, -Math.PI / 2], [cx, cz - 8, 0], [cx, cz + 8, Math.PI]]) { K.box(2, 0.45, 0.6, S.mat('wood', 0x8a5a34), x, WALK + 0.45, z, { ry, outline: true }); K.slots.push({ x, y: WALK + 0.68, z, k: 'shelf', max: 0.35 }); }
@@ -125,8 +129,8 @@ export function buildCity(ctx, K, { spray }) {
     // an ordinary block: four buildings around a courtyard, shops on the street side
     sidewalk(cx, cz);
     const lots = [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]];
-    for (const [dx, dz] of lots) building(cx + dx, cz + dz, rand(13, 15.5), rand(13, 15.5), Math.round(rand(3, 10)) * 3.2 + 1, cx, cz);
-    floorSlots(cx, cz);
+    for (const [dx, dz] of lots) building(cx + dx, cz + dz, rand(13, 15.5), rand(13, 15.5), B ? Math.round(Math.abs(cx) < 50 && Math.abs(cz) < 50 ? rand(8, 17) : Math.abs(cx) < 50 || Math.abs(cz) < 50 ? rand(4, 11) : rand(3, 7)) : Math.round(rand(3, 10)) * 3.2 + 1, cx, cz); // Realistic: tall in the middle of town, low at the edges
+    if (B) B.street(cx, cz, BLOCK / 2); floorSlots(cx, cz);
   }
   // street lights along the inner streets, plus hydrants, booths, vending machines and bins on the corners
   for (const c of [-50, 0, 50]) [-85, -65, -35, -15, 15, 35, 65, 85].forEach((t, i) => { const s = i % 2 ? 1 : -1; lampPost(c + s * 6.6, t); lampPost(t, c - s * 6.6); });
@@ -136,10 +140,11 @@ export function buildCity(ctx, K, { spray }) {
     if (Math.random() < 0.35) { const x = cx - corner[0] * 17.2, z = cz + corner[1] * 6; K.fixed('booth', x, WALK + 1.15, z, Math.PI / 2); K.obstacles.push([x - 0.5, x + 0.5, z - 0.5, z + 0.5]); }
     if (Math.random() < 0.4) { const x = cx + corner[0] * 6, z = cz - corner[1] * 17.3; K.fixed('vending', x, WALK + 0.95, z, corner[1] > 0 ? 0 : Math.PI); K.obstacles.push([x - 0.5, x + 0.5, z - 0.45, z + 0.45]); }
   }
+  if (B) for (const x of [-100, -50, 0, 50, 100]) for (const z of [-100, -50, 0, 50, 100]) B.crossing(x, z, [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => Math.abs(x + a * 50) < 101 && Math.abs(z + b * 50) < 101));
   // parked cars along the curbs
   for (const c of [-50, 0, 50]) for (const t of [-80, -32, 18, 66]) { if (Math.random() < 0.7) cars.push([c - 4, t + rand(-4, 4), 0]); if (Math.random() < 0.5) cars.push([t + rand(-4, 4), c + 4, Math.PI / 2]); }
   // traffic lights at the nine inner crossings: north-south and east-west take turns
-  const lamp = c => new THREE.MeshBasicMaterial({ color: c }), SIG = { ns: { r: lamp(0x330000), y: lamp(0x332200), g: lamp(0x003310) }, ew: { r: lamp(0x330000), y: lamp(0x332200), g: lamp(0x003310) } };
+  const lamp = c => S.lit(new THREE.MeshBasicMaterial({ color: c })), SIG = { ns: { r: lamp(0x330000), y: lamp(0x332200), g: lamp(0x003310) }, ew: { r: lamp(0x330000), y: lamp(0x332200), g: lamp(0x003310) } };
   const signals = { t: 0, state(axis) { const p = this.t % 20, ns = p < 8 ? 'green' : p < 10 ? 'yellow' : 'red', ew = p >= 10 && p < 18 ? 'green' : p >= 18 ? 'yellow' : 'red'; return axis === 'ns' ? ns : ew; } };
   const pole = S.mat('metal', 0x2a2e34), boxM = S.mat('plastic', 0x1a1a1e), bulb = new THREE.SphereGeometry(0.11, 10, 8);
   for (const x of [-50, 0, 50]) for (const z of [-50, 0, 50]) for (const [sx, sz] of [[1, 1], [-1, -1]]) {
@@ -167,22 +172,32 @@ export function buildCity(ctx, K, { spray }) {
   K.decal(spray('NO TRESPASSING', '#f4e6c8', 90), 6, 1.4, -25, WALK + 1.2, 75 - 16.06, Math.PI);
   K.bounds = [-HALF + 0.5, HALF - 0.5, -HALF + 0.5, HALF - 0.5];
   // draw all the static stone, glass and steel as a handful of big batches; the originals stay (hidden) for hits and decals
-  const groups = new Map();
+  const dressed = B?.done(), groups = new Map();
   for (const m of merge) {
-    m.updateMatrixWorld(true); const k = m.material.uuid; if (!groups.has(k)) groups.set(k, { mat: m.material, geos: [], cast: false });
+    m.updateWorldMatrix(true, false); const k = m.material.uuid; if (!groups.has(k)) groups.set(k, { mat: m.material, geos: [], cast: false });
     const gr = groups.get(k), g = m.geometry.clone().applyMatrix4(m.matrixWorld);
     for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a);
     gr.geos.push(g); gr.cast ||= m.castShadow;
     if (K.statics.includes(m)) m.visible = false; else m.removeFromParent();
   }
-  for (const { mat, geos, cast } of groups.values()) { const g = mergeGeometries(geos, false); if (!g) continue; const mesh = new THREE.Mesh(g, mat); mesh.castShadow = cast; mesh.receiveShadow = true; scene.add(mesh); geos.forEach(x => x.dispose()); }
+  for (const { mat, geos, cast } of groups.values()) { const g = mergeGeometries(geos, false); if (!g) continue; const mesh = new THREE.Mesh(g, mat); mesh.castShadow = cast; mesh.receiveShadow = true; if (mat.emissiveMap && mat.alphaTest) mesh.renderOrder = -1; /* windows first: the wall behind the glass is then skipped */ scene.add(mesh); geos.forEach(x => x.dispose()); }
 
   // ---- sky, sun and weather (runs every frame)
   const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x4a4440, 0.6); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0d8, 3); sun.castShadow = !LOW; // phones skip the sun's shadow pass: it costs as much as the whole scene sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
+  const sun = new THREE.DirectionalLight(0xfff0d8, 3); sun.castShadow = !LOW; // phones skip the sun's shadow pass: it costs as much as the whole scene
+  sun.shadow.mapSize.setScalar(S.quality === 'high' ? 2048 : 1024);
   const SH = LOW ? 22 : 32; Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 220 }); sun.shadow.bias = -0.0004; scene.add(sun, sun.target);
   let sky = null;
-  if (R) { sky = new Sky(); sky.scale.setScalar(4000); scene.add(sky); Object.assign(sky.material.uniforms, {}); sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6; sky.material.uniforms.mieCoefficient.value = 0.004; sky.material.uniforms.mieDirectionalG.value = 0.8; }
+  if (R) { sky = new Sky(); sky.scale.setScalar(4000); scene.add(sky); Object.assign(sky.material.uniforms, {}); sky.material.uniforms.turbidity.value = 6; sky.material.uniforms.rayleigh.value = 1.6; sky.material.uniforms.mieCoefficient.value = 0.004; sky.material.uniforms.mieDirectionalG.value = 0.8;
+    // softer than the plain sky, with drifting clouds, and stars over a deep blue night
+    Object.assign(sky.material.uniforms, SKY); sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', `uniform float uNight, uRain, uDrift, uDusk;
+      float sh(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh(i), sh(i + vec2(1, 0)), f.x), mix(sh(i + vec2(0, 1)), sh(i + 1.0), f.x), f.y); }
+      void main() {`).replace('gl_FragColor = vec4( retColor, 1.0 );', `float up1 = max(direction.y, 0.0), g = dot(retColor, vec3(0.3, 0.5, 0.2)); vec3 c = mix(vec3(g), retColor, 1.5) * mix(0.78, 0.5, smoothstep(0.0, 0.6, up1));
+      c = mix(c, vec3(0.012, 0.018, 0.042) + vec3(0.05, 0.036, 0.035) * exp(-up1 * 7.0), uNight); c += vec3(0.75, 0.27, 0.07) * exp(-up1 * 5.0) * uDusk * (1.0 - 0.7 * uNight) * (0.3 + 0.7 * smoothstep(-0.4, 1.0, cosTheta));
+      vec2 q = direction.xz / (up1 + 0.12) * 1.3 + uDrift; float n = sn(q) * 0.5 + sn(q * 2.1 + 7.0) * 0.27 + sn(q * 4.3) * 0.15 + sn(q * 8.7) * 0.08, thick = smoothstep(0.52 - uRain * 0.45, 0.8 - uRain * 0.2, n) * smoothstep(0.02, 0.16, up1), sunUp = 1.0 - uNight;
+      vec2 st = vec2(atan(direction.z, direction.x) * 130.0, direction.y * 190.0); float star = step(0.994, sh(floor(st))) * smoothstep(0.36, 0.05, length(fract(st) - 0.5)); c += star * uNight * sh(floor(st) + 5.0) * 0.8 * (1.0 - thick) * smoothstep(0.05, 0.3, up1);
+      float shade = 1.0 - 0.45 * smoothstep(0.55, 0.95, n) - 0.35 * uRain; vec3 cloud = mix(vec3(0.03, 0.034, 0.05), mix(vec3(0.95) - uDusk * vec3(0.12, 0.38, 0.45), c * 1.6, 0.3) * shade, sunUp); c = mix(c, cloud, thick * 0.9); gl_FragColor = vec4(c, 1.0);`); }
   const FAR = LOW ? 170 : 340; scene.fog = new THREE.Fog(0x9ab0c8, 60, FAR);
   const pool = []; for (let i = 0; i < (LOW ? 3 : 6); i++) { const l = new THREE.PointLight(0xffd7a0, 0, 22, 1.6); scene.add(l); pool.push(l); } // street lights near you
   const rainGeo = new THREE.BufferGeometry(), N = LOW ? 900 : 2600, rp = new Float32Array(N * 6); for (let i = 0; i < N; i++) { const j = i * 6, len = rand(0.25, 0.6); rp[j] = rp[j + 3] = rand(-25, 25); rp[j + 1] = rand(0, 22); rp[j + 4] = rp[j + 1] + len; rp[j + 2] = rp[j + 5] = rand(-25, 25); }
@@ -191,21 +206,25 @@ export function buildCity(ctx, K, { spray }) {
   const day = { t: 0.66, len: 420, rain: 0, rainTarget: 0, nextWeather: rand(90, 160) }; // 0.25 sunrise, 0.5 noon, 0.75 sunset; a full day takes 7 minutes
   const follow = { x: 0, z: 0 };
   const bgDay = new THREE.Color(0x9ac0e0), bgDusk = new THREE.Color(0xe08a5a), bgNight = new THREE.Color(0x070912), tmp = new THREE.Color();
-  let poolT = 0;
+  let poolT = 0, dim = 1, dimmed = 1; // dim: the light that bounces about, weak at night
   K.updates.push((t, dt = 0.016) => {
     day.t = (day.t + dt / day.len) % 1;
     const ang = (day.t - 0.25) * Math.PI * 2, elev = Math.sin(ang), dir = new THREE.Vector3(Math.cos(ang) * 0.8, elev, 0.45).normalize();
     const lightK = THREE.MathUtils.smoothstep(elev, -0.08, 0.25), night = 1 - THREE.MathUtils.smoothstep(elev, -0.12, 0.08), dusk = Math.max(0, 1 - Math.abs(elev) / 0.3) * (elev > -0.15 ? 1 : 0);
+    day.night = night;
     sun.position.set(follow.x + dir.x * 90, Math.max(5, dir.y * 90), follow.z + dir.z * 90); sun.target.position.set(follow.x, 0, follow.z);
     sun.intensity = (R ? 3.2 : 1.05) * lightK * (1 - day.rain * 0.6); sun.color.setRGB(1, 0.82 + 0.18 * (1 - dusk), 0.62 + 0.38 * (1 - dusk));
     hemi.intensity = (R ? 0.25 : 0.4) + (R ? 0.55 : 0.4) * lightK; hemi.color.setRGB(0.55 + 0.45 * lightK, 0.6 + 0.4 * lightK, 0.75 + 0.25 * lightK);
-    if (sky) { sky.material.uniforms.sunPosition.value.copy(dir); sky.material.uniforms.rayleigh.value = 1.6 + day.rain * 2; scene.background = null; }
+    if (sky) { sky.material.uniforms.sunPosition.value.copy(dir); sky.material.uniforms.rayleigh.value = 1.6 + day.rain * 2; scene.background = null; SKY.uNight.value = night; SKY.uDusk.value = dusk * (1 - day.rain); SKY.uRain.value = day.rain; SKY.uDrift.value = (SKY.uDrift.value + dt * 0.006) % 1000; }
     else { tmp.copy(bgNight).lerp(bgDay, lightK).lerp(bgDusk, dusk * 0.6); scene.background = tmp.clone(); }
-    scene.fog.color.copy(tmp.copy(bgNight).lerp(bgDay, lightK).lerp(bgDusk, dusk * 0.5)).lerp(new THREE.Color(0x707884), day.rain * 0.6);
+    scene.fog.color.copy(tmp.copy(bgNight).lerp(bgDay, lightK).lerp(bgDusk, dusk * (R ? 0.2 : 0.5))).lerp(new THREE.Color(0x707884), day.rain * 0.6);
     scene.fog.far = FAR - day.rain * FAR * 0.5;
-    farMat.color.copy(scene.fog.color).multiplyScalar(0.62 + 0.1 * night); farGlow.opacity = night;
+    if (R) { const g = scene.fog.color, v = (g.r + g.g + g.b) / 3; g.lerp(tmp.setRGB(v, v, v), 0.45 * lightK); } // haze is paler than the sky
+    farMat.color.copy(scene.fog.color).multiplyScalar(R ? 0.9 - 0.2 * night : 0.62 + 0.1 * night); farGlow.opacity = night;
     winMat.emissiveIntensity = night * 1.6; for (const n of neonSigns) n.material.opacity = 0.35 + 0.65 * night;
     heads.mat && heads.mat.color.setHex(night > 0.3 ? 0xffe6b0 : 0x332a1a);
+    dim = 0.22 + 0.78 * lightK; if (R && Math.abs(dim - dimmed) > 0.02) { dimmed = dim; scene.traverse(o => { const m = o.material; if (m && m.envMapIntensity !== undefined) { m.userData.env0 ??= m.envMapIntensity; m.envMapIntensity = m.userData.env0 * dim; } }); }
+    dressed?.(t, dt, day, follow, scene.fog.color);
     poolT -= dt; if (poolT <= 0) { poolT = 0.5; const near = lampSpots.map(p => [p, (p.x - follow.x) ** 2 + (p.z - follow.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, pool.length); near.forEach(([p], i) => pool[i].position.copy(p)); }
     for (const l of pool) l.intensity = night * (R ? 26 : 10);
     // weather: now and then a shower rolls through; roads go dark and shiny
@@ -213,7 +232,7 @@ export function buildCity(ctx, K, { spray }) {
     day.rain += Math.sign(day.rainTarget - day.rain) * Math.min(Math.abs(day.rainTarget - day.rain), dt * 0.08);
     rain.visible = day.rain > 0.05; rain.material.opacity = 0.4 * day.rain * (0.35 + 0.65 * lightK); rain.position.set(follow.x, 0, follow.z);
     if (rain.visible) { const a = rainGeo.attributes.position; for (let i = 0; i < N; i++) { let y = a.getY(i * 2) - dt * 18, l = a.getY(i * 2 + 1) - a.getY(i * 2); if (y < 0) y += 22; a.setY(i * 2, y); a.setY(i * 2 + 1, y + l); } a.needsUpdate = true; }
-    if (R) { asphalt.envMapIntensity = S.envI * (0.7 + day.rain * 0.5); }
+    if (R) { asphalt.envMapIntensity = S.envI * (0.7 + day.rain * 0.5) * dim; }
     else asphalt.color.setScalar(1 - day.rain * 0.3);
   });
   return { mapRects, cars, day, follow, signals, far: LOW ? 220 : 420 };
