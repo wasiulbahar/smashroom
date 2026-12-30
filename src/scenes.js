@@ -1,12 +1,12 @@
 // Rooms. Each scene builds itself with the current style, so every scene works in both looks.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex } from './style.js?v=37';
+import { canvasTex } from './style.js?v=38';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCity } from './city.js?v=37';
-import { loadModel, fitInto } from './models.js?v=37';
-import { sky, generate } from './surfaces.js?v=37';
-import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=37';
+import { buildCity } from './city.js?v=38';
+import { loadModel, fitInto } from './models.js?v=38';
+import { sky, generate } from './surfaces.js?v=38';
+import { worldUV, cylUV, softBox, makeParts, blobTex, dress, foliage, rock, palm, rug, WALL } from './props.js?v=38';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -37,8 +37,8 @@ function kit({ scene, world, S, items }) {
     if (o.phys !== false) { const b = new CANNON.Body({ mass: 0, shape: new CANNON.Cylinder(o.rt ?? r, r, h, 12), position: new CANNON.Vec3(x, y, z) }); b.quaternion.setFromEuler(o.rx || 0, 0, o.rz || 0); world.addBody(b); }
     return mesh;
   };
-  K.plane = (w, h, mat, x, y, z, ry = 0, rx = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.receiveShadow = true; scene.add(m); return m; };
-  K.decal = (tex, w, h, x, y, z, ry = 0, opacity = 1, glow = false) => K.hung.push([x, z, w, y, h]) && K.plane(w, h, new (R && !glow ? THREE.MeshStandardMaterial : THREE.MeshBasicMaterial)({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), x, y, z, ry);
+  K.plane = (w, h, mat, x, y, z, ry = 0, rx = 0, glow = false) => { if (glow) S.lit(mat); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.receiveShadow = true; scene.add(m); return m; };
+  K.decal = (tex, w, h, x, y, z, ry = 0, opacity = 1, glow = false) => K.hung.push([x, z, w, y, h]) && K.plane(w, h, new (R && !glow ? THREE.MeshStandardMaterial : THREE.MeshBasicMaterial)({ map: tex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), x, y, z, ry, 0, glow);
   // floor, four walls, ceiling. texture repeats roughly once per 2 m
   K.room = (w, d, h, floor, wall, ceil, o = {}) => {
     const t = o.t || 2, oz = o.oz || 0; // oz: the room's centre along z (rooms grow toward the front and keep their back wall)
@@ -89,7 +89,9 @@ function kit({ scene, world, S, items }) {
     if (o.shadow) { l.castShadow = true; l.shadow.bias = -0.0005; l.shadow.normalBias = 0.02;
       if (type === 'dir') { const s = o.size || 8; Object.assign(l.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.5, far: 40 }); }
       else { l.shadow.camera.near = 0.3; l.shadow.camera.far = 20; } }
-    scene.add(l); return l;
+    scene.add(l);
+    if (type === 'spot' && l.angle <= 0.62 && y > 1) { const T = l.target.position, dx = T.x - x, dy = y - T.y, dz = T.z - z, len = Math.hypot(dx, dy, dz) * 0.98; K.beam({ x, y, z, rx: Math.atan2(-dz, dy), len, r0: 0.08, r1: len * Math.tan(l.angle * 0.7), color, op: 0.18, light: l, lamp: true }); }
+    return l;
   };
   K.hemi = (up, ground, i) => scene.add(new THREE.HemisphereLight(up, ground, R ? i * 0.6 : i)); // realistic rooms get most of this from light really bouncing about (S.bake)
   K.bulb = (x, y, z, color, intensity, o = {}) => {
@@ -99,7 +101,7 @@ function kit({ scene, world, S, items }) {
       const cord = o.cord || 0.6, top = y + cord + 0.1, piv = new THREE.Group(); piv.position.set(x, top, z); scene.add(piv); b.position.set(0, y - top, 0); l.position.set(0, y - top - 0.05, 0); piv.add(b, l);
       const add = (geo, mat, py) => { const q = new THREE.Mesh(geo, mat); q.position.y = py - top; piv.add(q); return q; }, black = S.mat('plastic', 0x151517);
       add(new THREE.CylinderGeometry(0.006, 0.006, cord, 6), black, y + 0.1 + cord / 2); add(new THREE.CylinderGeometry(0.02, 0.028, 0.09, 12), black, y + r + 0.05);
-      if (o.cage) { const sh = add(new THREE.CylinderGeometry(0.045, 0.19, 0.13, 28, 1, true), S.mat('paint', K.v(0x24382e, 0x3a4a5a)), y + r + 0.02); sh.material.side = THREE.DoubleSide; add(new THREE.CylinderGeometry(0.03, 0.045, 0.03, 20), sh.material, y + r + 0.1); }
+      if (o.cage) { const sh = add(new THREE.CylinderGeometry(0.045, 0.19, 0.13, 28, 1, true), S.mat('paint', K.v(0x24382e, 0x3a4a5a)), y + r + 0.02); sh.material.side = THREE.DoubleSide; add(new THREE.CylinderGeometry(0.03, 0.045, 0.03, 20), sh.material, y + r + 0.1); const drop = Math.min(3, y - 0.03); K.beam({ x: 0, y: y - top + 0.02, z: 0, r0: 0.15, r1: 0.15 + drop * 0.42, len: drop, color, op: 0.34, light: l, lamp: true, parent: piv }); }
       K.lamps.push({ meshes: [b], light: l, pos, r: r + 0.1, piv, len: cord + 0.1, vx: 0, vz: 0 }); return l;
     }
     K.lamps.push({ meshes: [b], light: l, pos, r: r + 0.1 }); // breakable
@@ -115,12 +117,37 @@ function kit({ scene, world, S, items }) {
     const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.009, map: dot, transparent: true, opacity: 0.5, depthWrite: false, color: 0xfff2dd }));
     scene.add(pts); K.updates.push(t => { pts.rotation.y = Math.sin(t * 0.05) * 0.05; pts.position.y = Math.sin(t * 0.3) * 0.05; });
   };
-  K.shaft = (x, y, z, w, h, len, rx, ry, color = 0xfff1d0, op = 0.06) => {
-    if (!R) return;
-    const grad = canvasTex(4, 64, (c, w2, h2) => { const g = c.createLinearGradient(0, 0, 0, h2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, w2, h2); });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, h), new THREE.MeshBasicMaterial({ color, map: grad, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    m.geometry.translate(0, -len / 2, 0); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m);
+  // light you can see in the air: the shader walks through the beam and adds up the lit haze and drifting dust. Box = through a window, cone = under a lamp
+  K.beam = ({ x, y, z, rx = 0, ry = 0, w = 0, h = 0, r0 = 0, r1 = 0, len, color = 0xfff1d0, op = 0.5, light = null, parent = scene, lamp = null }) => {
+    if (!R || lamp && !S.Q.post) return;
+    const box = !r1, geo = box ? new THREE.BoxGeometry(w, len, h) : new THREE.CylinderGeometry(r0, r1, len, 24, 1), reach = box ? Math.min(len, Math.hypot(w, h) * 1.6) : r1 * 2.2, i0 = light ? light.intensity : 1;
+    const u = { uC: { value: new THREE.Color(color) }, uOp: { value: op }, uT: { value: 0 }, uIn: { value: 0 }, uLen: { value: len }, uReach: { value: reach }, uS: { value: new THREE.Vector4(w / 2, h / 2, r0, r1) } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, defines: { N: S.Q.ssao ? 9 : 6, BOX: +box },
+      vertexShader: 'varying vec3 vP, vC; void main(){ vP = position; vC = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uC; uniform vec4 uS; uniform float uOp, uT, uIn, uLen, uReach; varying vec3 vP, vC;
+        float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float haze(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        void main(){
+          vec3 d = vP - vC; float l = length(d); d /= l; float re = BOX == 1 || uIn > 0.5 ? uReach : min(uReach, 2.6 * mix(uS.z, uS.w, -vP.y / uLen) / max(length(d.xz), 0.2)), a = uIn > 0.5 ? max(0.0, l - re) : l, b = uIn > 0.5 ? l : l + re, sum = 0.0, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          for (int i = 0; i < N; i++) { vec3 p = vC + d * mix(a, b, (float(i) + j) / float(N)); float k = -p.y / uLen; if (k < 0.0 || k > 1.0) continue;
+            #if BOX
+              vec2 e = max(1.0 - abs(p.xz) / uS.xy, 0.0); e = smoothstep(0.0, 0.45, e); float s = e.x * e.y * (1.0 - k);
+            #else
+              float r = mix(uS.z, uS.w, k), e = max(1.0 - dot(p.xz, p.xz) / (r * r), 0.0), s = e * e * (1.0 - k) / (1.0 + 5.0 * k);
+            #endif
+            sum += s * (0.45 + 1.1 * haze(p * 2.6 + vec3(uT * 0.09, uT * 0.05, uT * 0.07))); }
+          gl_FragColor = vec4(uC * uOp * sum * (b - a) / float(N), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+    geo.translate(0, -len / 2, 0); const m = new THREE.Mesh(geo, mat), g = new THREE.BufferGeometry(), n = 34, p = new Float32Array(n * 3), eye = new THREE.Vector3(); m.position.set(x, y, z); m.rotation.set(rx, ry, 0, 'YXZ'); m.renderOrder = 5; m.userData.noOutline = true; parent.add(m);
+    for (let i = 0; i < n; i++) { const k = Math.random(), a = rand(0, 6.28), r = Math.sqrt(Math.random()) * (r0 + (r1 - r0) * k) * 0.8; p.set(box ? [rand(-0.4, 0.4) * w, -k * len, rand(-0.4, 0.4) * h] : [Math.cos(a) * r, -k * len, Math.sin(a) * r], i * 3); }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const motes = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.012, map: moteTex(), transparent: true, opacity: 0.8, depthWrite: false, color })); m.add(motes);
+    K.updates.push((t, dt, cam) => { const on = (light ? light.intensity / i0 : 1) * (lamp && !S.Q.post ? 0 : 1); m.visible = on > 0.02; if (!m.visible) return; u.uOp.value = op * on; u.uT.value = t; motes.material.opacity = 0.8 * Math.min(1, on); motes.position.y = Math.sin(t * 0.21 + x) * 0.08; if (!box) motes.rotation.y = t * 0.06;
+      if (cam) { const e = m.worldToLocal(eye.copy(cam)), k = -e.y / len, pad = 0.08, rr = r0 + (r1 - r0) * k + pad, inn = k > -0.03 && k < 1.03 && (box ? Math.abs(e.x) < w / 2 + pad && Math.abs(e.z) < h / 2 + pad : Math.hypot(e.x, e.z) < rr); u.uIn.value = +inn; mat.side = inn ? THREE.BackSide : THREE.FrontSide; mat.depthTest = !inn; } }); // standing inside the beam: look out from the middle of it
+    return m;
   };
+  K.shaft = (x, y, z, w, h, len, rx, ry, color = 0xfff1d0, op = 0.4) => K.beam({ x, y, z, w, h, len, rx, ry, color, op });
   K.item = (key, x, y, z, ry = 0) => items.add(key, x, y, z, ry);
   K.fixed = (key, x, y, z, ry = 0, o = {}) => { K.hung.push([x, z, o.w || 0.8, y, o.h || 1]); return items.add(key, x, y, z, ry, o); };
   K.sky = (o, bright = 1.2) => { scene.background = sky(o); scene.backgroundIntensity = bright; };
@@ -167,6 +194,8 @@ function sign(lines, bg, fg, w = 512, h = 384) {
 }
 
 const MIXED = ['gascan', 'pillow', 'cardbox', 'papers', 'bottle', 'bottle', 'cup', 'wineglass', 'vase', 'plate', 'platestack', 'mug', 'bowl', 'teapot', 'pot', 'keyboard', 'monitor', 'tv', 'printer', 'laptop', 'phone', 'lamp', 'speaker', 'clock', 'frame', 'chair', 'stool', 'pan', 'jar', 'microwave'];
+
+let _mote = null; const moteTex = () => _mote ||= canvasTex(32, 32, c => { const r = c.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 32, 32); });
 
 export const SCENES = {
   classic: {
@@ -224,7 +253,7 @@ export const SCENES = {
       K.hemi(0xcfe0ff, 0x4a4440, K.v(0.6, 1));
       K.light('dir', 0xfff1d6, K.v(4, 1.4), 2, 7, -14, { target: [0, 0, 0], shadow: true, size: 9 });
       K.light('point', 0xbfd4ff, K.v(10, 4), 0, 2.5, 2, { dist: 12 });
-      for (const x of [-2.5, 2.5]) K.shaft(x, 2.4, z + 0.15, 1.5, 0.05, 5, -0.75, 0, 0xfff1d0, 0.07);
+      for (const x of [-2.5, 2.5]) K.shaft(x, 1.78, z + 0.15, 1.65, 1.1, 3.4, -0.75, 0, 0xfff1d0, 0.17);
       const conc = S.surface('concreteFloor', 1, 2), rust = S.surface('rust', 1, 1);
       K.box(0.6, 3.8, 0.6, conc, -2.8, 1.9, 1.2); K.obstacles.push([-3.1, -2.5, 0.9, 1.5]);
       K.box(0.6, 1.6, 0.6, conc, 3, 0.8, 0.8); K.obstacles.push([2.7, 3.3, 0.5, 1.1]);
@@ -285,7 +314,7 @@ export const SCENES = {
       }
       K.hemi(0x7a86b8, 0x201c28, K.v(1, 0.6));
       const moon = K.light('dir', 0x8fa8ff, K.v(0.6, 0.6), 6, 6, 3, { target: [0, 0, 0], shadow: true, size: 6 });
-      K.fixed('window', 4.43, 1.9, 3, -Math.PI / 2, { w: 1, h: 1.2 });
+      K.fixed('window', 4.43, 1.9, 3, -Math.PI / 2, { w: 1, h: 1.2 }); K.shaft(4.35, 2, 3, 0.95, 0.85, 3.4, -0.84, Math.atan2(-6, -3), 0x9db4ff, 0.3); // moonlight
       K.updates.push((t) => {
         fl.intensity = K.v(18, 7) * (0.75 + Math.sin(t * 13) * 0.08 + Math.random() * 0.17); fire.scale.y = 0.9 + Math.random() * 0.3;
         flames.forEach((l, i) => l.intensity = K.v(3.5, 1.5) * (0.8 + Math.sin(t * (9 + i)) * 0.1 + Math.random() * 0.1));
@@ -659,7 +688,7 @@ export const SCENES = {
       K.floor([[-6, -5.6], [6, -5.6], [-6, 9.6], [6, 9.6], [-2, -5.8], [2, -5.8]]);
       K.decal(sign([['ANCIENT', 64, 160], ['WONDERS', 64, 240], ['Please do not touch', 26, 320]], '#1a1612', '#e8d8b0'), 2.4, 1.8, 0, 3.2, -6.95, 0);
       K.hemi(0xfff4e6, 0x4a4236, K.v(0.5, 1)); K.light('spot', 0xfff0dc, K.v(40, 22), 0, 4.3, 2, { target: [0, 1, 1], angle: 1.1, pen: 0.7, shadow: true });
-      for (const z of [-4, 1, 6]) K.light('point', 0xffe8c8, K.v(8, 4), 0, 3.6, z, { dist: 10 });
+      for (const z of [-4, 1, 6]) { const l = K.light('point', 0xffe8c8, K.v(8, 4), 0, 3.6, z, { dist: 10 }); for (const x of [-4, 0, 4]) K.beam({ x, y: 4.35, z, r0: 0.07, r1: 0.62, len: 3.35, color: 0xffe8c8, op: 0.55, light: l, lamp: true }); } // one over each plinth
       return { ...K, museum: true, pool: ['vase', 'vase', 'vase', 'bust', 'bust', 'bust', 'pot', 'jug', 'plate', 'platestack', 'teapot', 'bowl', 'clock', 'lamp', 'frame'], start: { x: 0, z: 9.6 }, amb: 'museum', photoSpots: [[-3, -6.2, 0.3], [3, -6.2, -0.3]] };
     },
   },
@@ -902,7 +931,7 @@ export const SCENES = {
       K.fixed('mirror', 7.47, 1.7, 5, -Math.PI / 2, { w: 1.2, h: 1.6 }); for (const z of [3.4, 7]) K.fixed('portrait', -7.43, 1.9, z + 1.6, Math.PI / 2); K.fixed('fridge', 6.9, 0.9, 8.2, -Math.PI / 2); K.obstacles.push([6.5, 7.4, 7.8, 8.6]);
       // a chandelier: a brass ring of bulbs over the sitting area
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 8, 40), brass); ring.rotation.x = Math.PI / 2; ring.position.set(0, 2.7, -2.4); scene.add(ring); S.outline(ring, 1.03); K.cyl(0.012, 0.9, brass, 0, 3.15, -2.4, { phys: false, outline: false }); for (let i = 0; i < 3; i++) { const bar = K.cyl(0.01, 1.24, brass, 0, 2.7, -2.4, { phys: false, outline: false }); bar.rotation.set(Math.PI / 2, 0, i * Math.PI / 3); }
-      const candles = [], lit = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), lit); m.position.set(Math.cos(a) * 0.62, 2.76, -2.4 + Math.sin(a) * 0.62); scene.add(m); candles.push(m); }
+      const candles = [], lit = S.lit(new THREE.MeshBasicMaterial({ color: 0xffd9a0 })); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), lit); m.position.set(Math.cos(a) * 0.62, 2.76, -2.4 + Math.sin(a) * 0.62); scene.add(m); candles.push(m); }
       K.lamps.push({ meshes: candles, light: K.light('point', 0xffd9a0, K.v(9, 5), 0, 2.6, -2.4, { dist: 9 }), pos: new THREE.Vector3(0, 2.76, -2.4), r: 0.75 }); // one light for all six, so it costs no more than a bulb
       for (const [x, z] of [[-3.2, 5]]) K.bulb(x, 2.4, z, 0xffdcae, K.v(11, 5), { cord: 0.9, r: 0.08, dist: 9 });
       K.light('spot', 0xffe8cc, K.v(34, 18), 0, 3.5, 1, { target: [0, 0, -2], angle: 1.2, pen: 0.8, shadow: true }); K.light('point', 0xffc890, K.v(4, 3), 6.3, 2.6, -2.2, { dist: 6 }); K.hemi(0xfff0dc, 0x3a3440, K.v(0.4, 0.9));

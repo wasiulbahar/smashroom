@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=37';
+import { generate } from './surfaces.js?v=38';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -98,10 +98,57 @@ export function detectGPU(renderer) {
 
 let envTex = null, darkEnv = null;
 const lift = (c, k) => new THREE.Color(c).multiplyScalar(k); // several of the photo textures were shot dark; this brings them back to life-like brightness
+// ---- glow: things that really give off light write more than 1 into the picture's alpha, and only those bloom (white walls don't)
+function litCompile(sh) { /* copies made while smashing lose the define, hence the fallback */ sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  #ifndef GLOW\n  #define GLOW 2.0\n  #endif\n  gl_FragColor.a = GLOW;'); }
+export function lit(m, k = 2) {
+  if (m.transparent) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }); // same look, but alpha adds up
+  else { m.defines = { ...m.defines, GLOW: k.toFixed(2) }; m.onBeforeCompile = litCompile; }
+  return m;
+}
+const GLOW_PICK = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
+  void main(){ vec4 t = texture2D(tDiffuse, vUv); float v = max(t.r, max(t.g, t.b)), k = max(clamp(t.a - 1.0, 0.0, 1.0), smoothstep(luminosityThreshold, luminosityThreshold * 2.0, v)); // lit things, plus the sun glinting off metal
+  gl_FragColor = vec4(t.rgb * k * min(1.0, luminosityThreshold * 1.5 / max(v, 1e-4)), 1.0); }`;
+
+// ---- colour grading: each room's mood. sh tints the shadows, hi the bright parts; sat and con are colour strength and contrast
+const LOOK = {
+  classic: { sh: [0.93, 0.98, 1.06], hi: [1.05, 1, 0.94], sat: 1.05, con: 1.06 }, abandoned: { sh: [0.92, 1, 1.05], hi: [1.05, 1.01, 0.92], sat: 0.88, con: 1.03 },
+  haunted: { sh: [0.82, 1.24, 1.12], hi: [1, 1.05, 0.86], sat: 0.85, con: 1.02 }, office: { sh: [0.95, 1.01, 1.03], hi: [0.98, 1.02, 1], sat: 0.9, con: 1.03 },
+  kitchen: { sh: [0.98, 1, 1.02], hi: [1.04, 1, 0.95], sat: 1.06, con: 1.04 }, caryard: { sh: [0.88, 0.96, 1.12], hi: [1.1, 1, 0.86], sat: 1.08, con: 1.08 },
+  apartment: { sh: [0.99, 0.98, 1.03], hi: [1.05, 1, 0.93], sat: 1.03, con: 1.04 }, downtown: { sh: [0.86, 0.95, 1.16], hi: [1.07, 0.98, 0.98], sat: 1.14, con: 1.1 },
+  city: { sh: [0.95, 0.99, 1.06], hi: [1.03, 1, 0.98], sat: 1.06, con: 1.05 }, zengarden: { sh: [0.95, 1.03, 1.02], hi: [1.01, 1.02, 0.97], sat: 0.96, con: 1.02 },
+  greenhouse: { sh: [0.95, 1.03, 0.98], hi: [1.04, 1, 0.96], sat: 1.1, con: 1.04 }, beach: { sh: [0.92, 0.95, 1.08], hi: [1.06, 1, 0.92], sat: 1.08, con: 1.05 },
+  museum: { sh: [0.98, 0.98, 1.02], hi: [1.05, 1.01, 0.93], sat: 0.97, con: 1.07 }, supermarket: { sh: [0.97, 1.01, 1.02], hi: [1, 1.02, 1], sat: 1.1, con: 1.03 },
+  tinytown: { sh: [0.98, 1, 1.04], hi: [1.03, 1, 0.98], sat: 1.16, con: 1.05 }, restaurant: { sh: [0.96, 1, 1.03], hi: [1.05, 1, 0.94], sat: 1.02, con: 1.07 },
+  scrapyard: { sh: [0.98, 0.98, 1], hi: [1.07, 1.01, 0.88], sat: 0.9, con: 1.09 }, glassworks: { sh: [0.9, 0.97, 1.08], hi: [1.1, 0.99, 0.86], sat: 1.06, con: 1.1 },
+  space: { sh: [0.9, 0.98, 1.12], hi: [0.98, 1.01, 1.04], sat: 0.92, con: 1.09 }, bowling: { sh: [1, 0.93, 1.1], hi: [1.06, 0.99, 0.95], sat: 1.12, con: 1.06 },
+  warehouse: { sh: [0.88, 0.98, 1.1], hi: [1.02, 1.01, 0.97], sat: 0.88, con: 1.1 }, penthouse: { sh: [0.95, 0.96, 1.06], hi: [1.08, 1.01, 0.88], sat: 1.04, con: 1.07 },
+  studio: { sh: [1, 0.98, 1], hi: [1.05, 1.01, 0.94], sat: 1, con: 1.03 },
+};
+
+// ---- motion blur: every pixel is smeared along the path it took since the last frame. Your own hands stay sharp when you turn, and smear when you swing
+const BLUR = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uPrev: { value: new THREE.Matrix4() }, uRange: { value: new THREE.Vector2() }, uNear: { value: 1.2 }, uK: { value: 0 }, uGrip: { value: new THREE.Vector2() }, uTip: { value: new THREE.Vector2() }, uSwing: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform mat4 uPrev; uniform vec2 uRange, uGrip, uTip, uSwing; uniform float uNear, uK; varying vec2 vUv;
+    float far(vec2 p){ float d = texture2D(tDepth, p).x; return step(uNear, uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x))); }
+    void main(){
+      vec4 own = texture2D(tDiffuse, vUv); float mine = far(vUv), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec4 q = uPrev * vec4(vec3(vUv, texture2D(tDepth, vUv).x) * 2.0 - 1.0, 1.0); vec2 v = mine * (vUv - (q.xy / q.w * 0.5 + 0.5)) * uK; float l = length(v); if (l > 0.035) v *= 0.035 / l;
+      vec4 c = own; float n = 1.0;
+      if (l > 0.0006) for (int i = 0; i < 8; i++) { vec2 p = vUv + v * ((float(i) + j) / 8.0 - 0.5); float w = far(p); c += texture2D(tDiffuse, p) * w; n += w; }
+      c /= n;
+      if (dot(uSwing, uSwing) > 0.0) { // the weapon: spread out along its arc, over whatever is behind it
+        vec2 s = uSwing * clamp(distance(vUv, uGrip) / max(distance(uTip, uGrip), 0.05), 0.0, 1.2); vec4 a = vec4(0.0), b = vec4(0.0); float m = 0.0;
+        for (int i = 0; i < 8; i++) { vec2 p = vUv + s * ((float(i) + j) / 8.0 - 0.5); float w = 1.0 - far(p); vec4 t = texture2D(tDiffuse, p); a += t * w; b += t * (1.0 - w); m += w; }
+        if (m > 0.0) c = mix(mine > 0.5 ? c : m < 8.0 ? b / (8.0 - m) : own, a / m, m / 8.0);
+      }
+      gl_FragColor = c; }`,
+};
+
 export function makeStyle(name, renderer, quality) {
   const realistic = name === 'realistic';
   const mats = new Map();
-  const S = { name, realistic, quality, Q: QUALITY[quality], envI: 1, composer: null, grainPass: null, baked: null, exposure: 1 };
+  const S = { name, realistic, quality, Q: QUALITY[quality], envI: 1, composer: null, grainPass: null, look: {}, blur: true, baked: null, exposure: 1 };
 
   S.mat = (kind, color = 0xffffff, o = {}) => {
     const key = `${kind}|${color}|${o.map ? o.map.uuid : ''}`;
@@ -109,7 +156,8 @@ export function makeStyle(name, renderer, quality) {
     let m;
     if (kind === 'screen' || kind === 'emissive' || kind === 'photo' && !realistic) {
       m = new THREE.MeshBasicMaterial({ color, map: o.map || null, toneMapped: kind !== 'emissive' });
-      if (realistic && S.Q.post) m.color.multiplyScalar(kind === 'emissive' ? 3 : 1.3); // really brighter than the room, so only lit things glow
+      if (realistic && S.Q.post) m.color.multiplyScalar(kind === 'emissive' ? 3 : 1.3); // really brighter than the room
+      if (realistic) lit(m, kind === 'emissive' ? 2 : 1.35);
     } else if (!realistic) {
       const glass = kind === 'glass' || kind === 'mirror' || kind === 'liquid';
       m = new THREE.MeshToonMaterial({ color: kind === 'mirror' ? 0xbfe6ff : color, gradientMap: grad, transparent: glass, opacity: glass ? 0.72 : 1, map: o.map || null });
@@ -144,6 +192,7 @@ export function makeStyle(name, renderer, quality) {
     mats.set(key, m); return m;
   };
 
+  S.lit = m => realistic ? lit(m) : m;
   S.outline = (obj, k = 1.05) => {
     if (realistic) return obj;
     const list = []; obj.traverse(m => { if (m.isMesh && !m.userData.ol && !m.userData.noOutline) list.push(m); });
@@ -155,7 +204,7 @@ export function makeStyle(name, renderer, quality) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = realistic && quality !== 'low' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     renderer.toneMapping = realistic ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    S.mood = sceneDef.exposure ?? 1; renderer.toneMappingExposure = 1;
+    S.mood = sceneDef.exposure ?? 1; S.look = LOOK[sceneDef.id] || LOOK.classic; renderer.toneMappingExposure = 1;
     if (realistic) {
       if (!envTex) { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(renderer), 0.04).texture; pm.dispose(); }
       if (!darkEnv) { const pm = new THREE.PMREMGenerator(renderer); darkEnv = pm.fromScene(new THREE.Scene()).texture; pm.dispose(); }
@@ -176,7 +225,7 @@ export function makeStyle(name, renderer, quality) {
     kids.forEach(k => scene.add(k)); pm.dispose(); renderer.toneMapping = tm;
     scene.environment = rt.texture; S.baked = rt; old?.dispose(); seen.forEach(o => { o.visible = true; });
   };
-  const HALF = THREE.DataUtils;
+  const HALF = THREE.DataUtils, GLINT = 5;
   S.expose = (scene, at, yaw = 0) => {
     if (!realistic || scene.environment === envTex) { if (realistic) { S.exposure = S.mood; renderer.toneMappingExposure = S.mood; } return; }
     const w = 40, h = 24, rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }), cam = new THREE.PerspectiveCamera(75, w / h, 0.1, 100), px = new Uint16Array(w * h * 4), tone = [0, 0, 0]; let sum = 0, n = 0; cam.rotation.order = 'YXZ'; cam.position.set(at.x, 1.6, at.z);
@@ -186,33 +235,46 @@ export function makeStyle(name, renderer, quality) {
     S.exposure = S.mood * Math.min(3.2, Math.max(0.45, Math.pow(0.17 / avg, 0.62))); renderer.toneMappingExposure = S.exposure;
     const gr = (tone[0] + tone[1] + tone[2]) / 3 || 1; S.balance = tone.map(v => Math.min(1.3, Math.max(0.8, Math.pow(gr / Math.max(v, 1e-4), 0.42)))); S.grainPass?.uniforms.balance.value.set(...S.balance); // eyes get used to the colour of the light, partly
     const sc = Math.pow(S.exposure, -0.8); scene.traverse(o => { const m = o.material; if (m?.isMeshBasicMaterial && m.map && !m.userData.sc) { m.userData.sc = sc; m.color.multiplyScalar(sc); } }); // screens and signs keep their own brightness
- if (S.bloom) S.bloom.threshold = 1.5 / S.exposure;
+    if (S.bloom) S.bloom.threshold = GLINT / S.exposure;
   };
 
   S.setQuality = (q, scene, camera) => {
-    S.quality = q; S.Q = QUALITY[q];
+    S.quality = q; S.Q = QUALITY[q]; const L = S.look, tint = document.getElementById('grade');
+    tint.style.background = realistic && !S.Q.post ? `linear-gradient(rgb(${L.hi.map(v => v * 128 | 0)}),rgb(${L.sh.map(v => v * 128 | 0)}))` : ''; // no effects pass at this quality: a plain tint over the picture instead
     renderer.setPixelRatio(Math.min(devicePixelRatio, realistic ? S.Q.pr : 2));
     scene.traverse(o => { if (o.isLight && o.castShadow) { o.shadow.mapSize.set(S.Q.shadow, S.Q.shadow); o.shadow.map?.dispose(); o.shadow.map = null; } });
     if (S.composer) { S.composer.passes.forEach(p => p.dispose?.()); S.composer.dispose(); S.composer = null; }
     if (realistic && S.Q.post) {
-      const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio(), c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 })); c.setPixelRatio(pr); // samples: smooth edges
+      const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio(), c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w * pr, h * pr, THREE.UnsignedIntType) })); c.setPixelRatio(pr); // samples: smooth edges
       c.addPass(new RenderPass(scene, camera));
-      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; c.addPass(ao); }
-      c.addPass(S.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.55, 1.5 / S.exposure));
+      const mb = S.blurPass = new ShaderPass(BLUR), draw = mb.render; mb.enabled = false; mb.render = (R, w2, r2) => { mb.uniforms.tDepth.value = r2.depthTexture; draw.call(mb, R, w2, r2); }; c.addPass(mb); last = null;
+      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; const hide = ao.overrideVisibility; ao.overrideVisibility = () => { hide.call(ao); scene.traverse(o => { if (o.isMesh && o.material.isShaderMaterial) o.visible = false; }); }; c.addPass(ao); // beams of light cast no shade
+      }
+      c.addPass(S.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, GLINT / S.exposure)); S.bloom.materialHighPassFilter.fragmentShader = GLOW_PICK;
       c.addPass(new OutputPass());
       S.grainPass = new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, time: { value: 0 }, balance: { value: new THREE.Vector3(...(S.balance || [1, 1, 1])) } },
+        uniforms: { tDiffuse: { value: null }, time: { value: 0 }, balance: { value: new THREE.Vector3(...(S.balance || [1, 1, 1])) }, sh: { value: new THREE.Vector3(...L.sh) }, hi: { value: new THREE.Vector3(...L.hi) }, sc: { value: new THREE.Vector2(L.sat, L.con) } },
         vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform vec3 balance; varying vec2 vUv;
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float time; uniform vec3 balance, sh, hi; uniform vec2 sc; varying vec2 vUv;
           void main(){ vec4 c=texture2D(tDiffuse,vUv); float hl=max(c.r,max(c.g,c.b)); c.rgb*=mix(pow(balance,vec3(.4545)),vec3(1.0),hl*hl*hl); float n=fract(sin(dot(floor(vUv*vec2(1100.,620.))+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453), l=dot(c.rgb,vec3(.3,.6,.1));
-          c.rgb=mix(vec3(l),c.rgb,1.06); c.rgb+=(n-0.5)*0.022*(1.0-l*0.7); float v=smoothstep(0.95,0.35,distance(vUv,vec2(0.5))); c.rgb*=mix(0.74,1.0,v); gl_FragColor=c; }` });
+          c.rgb*=mix(sh,hi,smoothstep(0.08,0.8,l)); c.rgb=mix(vec3(l),c.rgb,sc.x); c.rgb=mix(c.rgb,c.rgb*c.rgb*(3.0-2.0*c.rgb),(sc.y-1.0)*4.0); c.rgb+=(n-0.5)*0.022*(1.0-l*0.7); float v=smoothstep(0.95,0.35,distance(vUv,vec2(0.5))); c.rgb*=mix(0.74,1.0,v); gl_FragColor=vec4(c.rgb,1.0); }` });
       c.addPass(S.grainPass); // after tone mapping: a breath of film grain and darker corners
       c.setSize(w, h); S.composer = c;
     }
   };
+  // how far the view moved since the last frame; nothing to do (and no cost) while you stand still
+  let last = null; const vp = new THREE.Matrix4(), was = new THREE.Matrix4(), dirA = new THREE.Vector3(), posA = new THREE.Vector3();
+  function smear(cam) {
+    const u = S.blurPass.uniforms, now = performance.now(), sw = S.swing; cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const dir = cam.getWorldDirection(dirA), pos = posA.setFromMatrixPosition(cam.matrixWorld);
+    const turn = last && last.cam === cam ? last.dir.angleTo(dir) : 9, step = last ? last.pos.distanceTo(pos) : 9, dt = last ? Math.max(4, now - last.at) : 16, ok = S.blur && turn < 0.7 && step < 1.5; // a bigger jump is a cut, not a move
+    const moving = ok && (turn > 0.004 || step > 0.03), k = Math.min(0.6, 9 / dt), swing = S.blur && sw && sw.v.length() * k > 0.004; // the shutter stays open for 9 ms, however slow the frames come
+    S.blurPass.enabled = !!(moving || swing);
+    if (S.blurPass.enabled) { u.uPrev.value.multiplyMatrices(last ? last.vp : vp, was.copy(vp).invert()); u.uK.value = moving ? k : 0; u.uRange.value.set(cam.near, cam.far); u.uNear.value = S.near || 1.2; if (swing) { u.uGrip.value.copy(sw.grip); u.uTip.value.copy(sw.tip); u.uSwing.value.copy(sw.v).multiplyScalar(k).clampLength(0, 0.12); } else u.uSwing.value.set(0, 0); }
+    last ||= { vp: new THREE.Matrix4(), dir: new THREE.Vector3(), pos: new THREE.Vector3() }; last.vp.copy(vp); last.dir.copy(dir); last.pos.copy(pos); last.at = now; last.cam = cam;
+  }
   S.resize = (w, h) => S.composer && S.composer.setSize(w, h);
   S.render = (scene, camera, t) => {
-    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; S.composer.render(); } else renderer.render(scene, camera); // the camera can change (third person, driving)
+    if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; smear(camera); S.composer.render(); } else renderer.render(scene, camera); // the camera can change (third person, driving)
   };
   return S;
 }

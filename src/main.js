@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex } from './props.js?v=37';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=37';
-import { planTour } from './tour.js?v=37';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=37';
-import { buildGear, SCENES } from './scenes.js?v=37';
-import { dentMesh, createItems, DEFS } from './items.js?v=37';
-import * as A from './audio.js?v=37';
-import { preloadItemModels, loading } from './models.js?v=37';
-import { createClayFigure, preloadClayBody } from './clay.js?v=37';
-import { makeArms, swingPose, turn } from './arms.js?v=37';
-import { createReplay } from './replay.js?v=37';
-import { clayBody } from './clay.js?v=37';
+import { blobTex } from './props.js?v=38';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=38';
+import { planTour } from './tour.js?v=38';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=38';
+import { buildGear, SCENES } from './scenes.js?v=38';
+import { dentMesh, createItems, DEFS } from './items.js?v=38';
+import * as A from './audio.js?v=38';
+import { preloadItemModels, loading } from './models.js?v=38';
+import { createClayFigure, preloadClayBody } from './clay.js?v=38';
+import { makeArms, swingPose, turn } from './arms.js?v=38';
+import { createReplay } from './replay.js?v=38';
+import { clayBody } from './clay.js?v=38';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -27,7 +27,7 @@ const gpu = detectGPU(renderer);
 // ---------- saved progress (this browser only)
 const SAVE_KEY = 'smashroom.v2';
 const save = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } })();
-save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, cine: true, ...save.set }; save.career = { ...freshCareer(), ...save.career }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
+save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, cine: true, blur: !isTouch, ...save.set }; save.career = { ...freshCareer(), ...save.career }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 const WEAPONS = {
@@ -97,7 +97,7 @@ function build() {
     const cap = vr.on ? 4 : S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
     ls.sort((a, b) => b.intensity - a.intensity).slice(cap).forEach(l => { l.visible = false; }); }
   figure = room.clay ? createClayFigure({ scene, world, S, items: I, ...room.clay, onLoose: c => I.chunks.push(c) }) : null;
-  S.setup(scene, camera, def);
+  S.setup(scene, camera, { ...def, id: opts.scene });
   pivot = new THREE.Group(); camera.add(pivot); equip(opts.weapon);
   const sea = season(); if (sea && room.pool.length) room.pool = room.pool.concat(SEASON_ITEMS[sea]); // holiday things mixed into the room
   I.batch(room.pool, room.slots, opts.gm === 'build' ? 10 : batchSize());
@@ -1454,7 +1454,7 @@ function viewCamera(dt) {
     tpCam.position.copy(chase); tpCam.lookAt(look); return tpCam;
   }
   // over the shoulder on foot: the character walks, the weapon swings in front of it
-  const y0 = groundY(player.x, player.z), moving = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || Math.hypot(joy.x, joy.y) > 0.1;
+  const y0 = room.open ? groundY(player.x, player.z) : floorY, moving = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || Math.hypot(joy.x, joy.y) > 0.1;
   pivot.visible = false; // the character holds the weapon now
   if (a && a === human.src) { a.position.set(player.x, y0, player.z); a.rotation.y = player.yaw + Math.PI; human.mixer.update(dt);
     humanPlay(swingT >= 0 && human.acts.Punch ? 'Punch' : moving ? (keys.ShiftLeft ? 'Run' : 'Walk') : 'Idle', swingT >= 0 ? 0.08 : 0.2); }
@@ -2071,7 +2071,7 @@ const STORIES = {
       ensure('platestack', 3);
       const sl = room.slots.filter(s => s.k === 'table' && s.y > 0.8 && s.y < 1.0); const s = pick(sl.length ? sl : room.slots); if (!s) return;
       const hob = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.03, 0.45), S.mat('metal', 0x15151a)); hob.position.set(s.x, s.y + 0.015, s.z); scene.add(hob);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 20), new THREE.MeshBasicMaterial({ color: 0x4a8aff, transparent: true, opacity: 0, toneMapped: false })); ring.rotation.x = Math.PI / 2; ring.position.set(s.x, s.y + 0.04, s.z); scene.add(ring);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 20), S.lit(new THREE.MeshBasicMaterial({ color: 0x4a8aff, transparent: true, opacity: 0, toneMapped: false }))); ring.rotation.x = Math.PI / 2; ring.position.set(s.x, s.y + 0.04, s.z); scene.add(ring);
       d.hob = { s, ring, on: false }; strikes.push({ pos: new THREE.Vector3(s.x, s.y + 0.1, s.z), r: 0.35, hit() { d.hob.on = !d.hob.on; ring.material.opacity = d.hob.on ? 0.85 : 0; A.at(this.pos, () => A.SFX[d.hob.on ? 'zap' : 'metal'](0.4, 1.4)); toast(d.hob.on ? 'Gas on' : 'Gas off'); } });
     },
     update(dt, now, d) { const H = d.hob; if (!H || !H.on) return; H.ring.scale.setScalar(0.9 + Math.random() * 0.2); for (const it of I.list) if (!it.dead && !it.fire && Math.hypot(it.body.position.x - H.s.x, it.body.position.z - H.s.z) < 0.25 && Math.abs(it.body.position.y - H.s.y) < 0.4) ignite(it); },
@@ -2118,7 +2118,7 @@ Object.assign(STORIES, {
       if (!I.list.some(i => !i.dead && (i.key === 'tv' || i.key === 'crt'))) { const s2 = freeSpot(2, 0.6); if (s2) I.add('crt', s2.x, 0, s2.z, 0).body.sleep(); }
       const s = wallSpot(1.3, 0.12); if (!s) return; // a smart TV on the wall: hit it to change channel, keep going and it breaks
       const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const tex = new THREE.CanvasTexture(cv);
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.62), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); const fr = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.7, 0.05), S.mat('plastic', 0x111114));
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.62), S.lit(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }))); const fr = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.7, 0.05), S.mat('plastic', 0x111114));
       const n = new THREE.Vector3(Math.sin(s.ry), 0, Math.cos(s.ry)); fr.position.set(s.x - n.x * 0.04, 1.6, s.z - n.z * 0.04); fr.rotation.y = s.ry; scr.position.set(s.x + n.x * 0.0, 1.6, s.z + n.z * 0.0); scr.rotation.y = s.ry; scene.add(fr, scr);
       const CH = [['NEWS', '#1a2a6a', '#fff'], ['COOKING', '#e8a040', '#3a1a08'], ['CARTOONS', '#ff4ab0', '#fff8a0'], ['FOOTBALL', '#2a8a3a', '#fff'], ['SHOPPING', '#e83a3a', '#fff']];
       const draw = i => { const g = cv.getContext('2d'); if (i < 0) { for (let k = 0; k < 900; k++) { g.fillStyle = Math.random() < 0.5 ? '#ddd' : '#222'; g.fillRect(Math.random() * 320, Math.random() * 180, 4, 3); } } else { const [t, bg, fg] = CH[i % CH.length]; g.fillStyle = bg; g.fillRect(0, 0, 320, 180); g.fillStyle = fg; g.font = 'bold 44px Rubik, Arial'; g.textAlign = 'center'; g.fillText(t, 160, 100); g.font = '18px Rubik, Arial'; g.fillText('CH ' + (i + 1), 280, 24); } tex.needsUpdate = true; };
@@ -2150,7 +2150,7 @@ Object.assign(STORIES, {
       const p = W2.pot; if (!p.dead && !p.held && Math.hypot(p.body.position.x - W2.s.x, p.body.position.z - W2.s.z) < 0.3 && p.body.position.y < 0.9) { p.body.wakeUp(); p.body.angularVelocity.set(0, W2.sp, 0); }
       if (p.dead || p.body.position.y < 0.3) { if (!W2.next) W2.next = now + 5000; if (now > W2.next) { W2.pot = I.add('vase', W2.s.x, 0.56, W2.s.z, 0, { color: pick([0xb87a50, 0xc89a70, 0x8a5a3a]) }); W2.next = 0; } } },
     event: { at: 40, dur: 18, start(E) { const s = wallSpot(1, 1, story.d.wheel ? [story.d.wheel.s] : []) || { x: room.bounds[1] - 0.2, z: room.bounds[2] + 1, ry: -Math.PI / 2, hw: 0.5, hd: 0.5 };
-        const k = fixture(1, 1.3, 1, 0x6a6460, 'stone', s, 0.65), glow = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.4), new THREE.MeshBasicMaterial({ color: 0xff4010, transparent: true, opacity: 0.2, toneMapped: false })); glow.position.set(0, 0, 0.51); k.add(glow);
+        const k = fixture(1, 1.3, 1, 0x6a6460, 'stone', s, 0.65), glow = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.4), S.lit(new THREE.MeshBasicMaterial({ color: 0xff4010, transparent: true, opacity: 0.2, toneMapped: false }))); glow.position.set(0, 0, 0.51); k.add(glow);
         const L = new THREE.PointLight(0xff5020, 0, 5, 2); L.userData.keep = true; L.position.set(s.x, 1, s.z); scene.add(L); Object.assign(E.d, { s, k, glow, L, hp: 3 }); banner('The kiln is overheating!'); toast('Hit it 3 times to shut it down');
         strikes.push(E.d.st = { pos: new THREE.Vector3(s.x, 0.8, s.z), r: 0.6, hit() { if (E.d.hp <= 0) return; E.d.hp--; A.at(this.pos, () => A.SFX.metal(0.9, 0.6)); I.sparks_(this.pos, 10, 0xff8a30); if (E.d.hp === 0) { E.d.saved = true; } } }); },
       update(dt, now, E) { const t = (now - E.t0) / 1000; E.d.glow.material.opacity = Math.min(1, 0.2 + t / 15); E.d.L.intensity = (S.realistic ? 12 : 4) * t / 15 * (0.8 + Math.random() * 0.4); alertBar(`Kiln heat (${E.d.hp} hits to shut it down)`, t / 15);
@@ -2173,7 +2173,7 @@ Object.assign(STORIES, {
     jobs: [{ id: 'deliver', text: 'Make 3 deliveries (drive through the light)', ev: 'delivery', need: 3 },
       { id: 'alarms', text: 'Set off 5 car alarms', ev: 'alarm', need: 5 },
       { id: 'street', text: 'Smash 10 things in the street', ev: 'break', need: 10 }],
-    setup(d) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); scene.add(beam); d.beam = beam; d.place = () => {
+    setup(d) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 40, 24, 1, true), S.lit(new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }))); scene.add(beam); d.beam = beam; d.place = () => {
         const L = [-100, -50, 0, 50, 100]; for (let i = 0; i < 20; i++) { const along = Math.random() < 0.5, x = along ? pick(L) : rand(-95, 95), z = along ? rand(-95, 95) : pick(L); if (Math.hypot(x - player.x, z - player.z) > 60) { beam.position.set(x, 20, z); return; } } }; d.place(); },
     update(dt, now, d) { if (!d.beam) return; d.beam.material.opacity = 0.16 + 0.08 * Math.sin(now * 0.004); const p = driving ? driving.body.position : player; if (Math.hypot(p.x - d.beam.position.x, p.z - d.beam.position.z) < 4) {
         if (!driving) { if (!d.warned) { d.warned = true; toast('Deliveries need a car'); } return; } d.warned = false; banner('Delivered!'); addScore(120, fwdP(), 'big'); A.SFX.unlock(); emit('delivery'); d.place(); } },
@@ -2193,14 +2193,14 @@ Object.assign(STORIES, {
     setup(d) { // the jewel on a plinth, ringed by laser beams
       ensure('bust', 5); const s = freeSpot(3, 1.4) || { x: 0, z: 2 }; const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.05, 0.6), S.mat('stone', 0xe8e4dc)); plinth.position.set(s.x, 0.525, s.z); plinth.castShadow = true; scene.add(plinth); S.outline(plinth, 1.02);
       const b = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(0.3, 0.525, 0.3)), position: new CANNON.Vec3(s.x, 0.525, s.z) }); world.addBody(b); room.statics.push(plinth); room.obstacles.push([s.x - 0.35, s.x + 0.35, s.z - 0.35, s.z + 0.35]);
-      I.add('gem', s.x, 1.06, s.z, 0).body.sleep(); const red = new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.75, toneMapped: false }), beams = [];
+      I.add('gem', s.x, 1.06, s.z, 0).body.sleep(); const red = S.lit(new THREE.MeshBasicMaterial({ color: 0xff1a1a, transparent: true, opacity: 0.75, toneMapped: false })), beams = [];
       for (const y of [0.4, 0.9, 1.4]) for (const [dx, dz, w, dd] of [[0, -1.1, 2.2, 0.03], [0, 1.1, 2.2, 0.03], [-1.1, 0, 0.03, 2.2], [1.1, 0, 0.03, 2.2]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, dd), red); m.position.set(s.x + dx, y, s.z + dz); scene.add(m); beams.push(m); }
       d.grid = { s, beams, tripped: 0 };
     },
     update(dt, now, d) { const G = d.grid; if (!G) return; const on = now > G.tripped + 20000; G.beams.forEach(m => { m.visible = on && Math.random() > 0.03; });
       const inX = Math.abs(player.x - G.s.x), inZ = Math.abs(player.z - G.s.z); if (on && Math.max(inX, inZ) < 1.12 && Math.max(inX, inZ) > 0.95) { G.tripped = now; startMuseumAlarm(new THREE.Vector3(player.x, 1.2, player.z)); emit('laser'); } },
     event: { at: 45, dur: 20, start(E) { const c = new THREE.Vector3((room.bounds[0] + room.bounds[1]) / 2, 0, (room.bounds[2] + room.bounds[3]) / 2), L = Math.max(room.bounds[1] - room.bounds[0], room.bounds[3] - room.bounds[2]);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(L, 0.03, 0.03), new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false })); arm.geometry.translate(L / 2 + 0.9, 0, 0); arm.position.set(c.x, 1.0, c.z); scene.add(arm);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(L, 0.03, 0.03), S.lit(new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false }))); arm.geometry.translate(L / 2 + 0.9, 0, 0); arm.position.set(c.x, 1.0, c.z); scene.add(arm);
         Object.assign(E.d, { c, arm, a: rand(0, 6.28) }); banner('Security sweep!'); toast('Keep ahead of the red beam, or hug the middle'); },
       update(dt, now, E) { E.d.a += dt * 0.75; E.d.arm.rotation.y = -E.d.a; const t = (now - E.t0) / 1000; alertBar('Laser sweep', 1 - t / 20);
         const pa = Math.atan2(player.z - E.d.c.z, player.x - E.d.c.x), r = Math.hypot(player.x - E.d.c.x, player.z - E.d.c.z), da = Math.abs(Math.atan2(Math.sin(pa - E.d.a), Math.cos(pa - E.d.a)));
@@ -2317,7 +2317,7 @@ Object.assign(STORIES, {
       strikes.push({ pos: new THREE.Vector3(a.x, 1.1, a.z), r: 0.6, hit() { const L = d.lock; if (L.open > performance.now()) return; L.open = performance.now() + 4000; door.visible = false; const n = new THREE.Vector3(Math.sin(a.ry), 0, Math.cos(a.ry)), at = new THREE.Vector3(a.x, 1.1, a.z);
         breaches.push({ at, n: n.clone().negate(), until: L.open, sound: A.loopAt('spray', at, 0.6, 0.55) }); banner('AIRLOCK OPEN!'); emit('airlock'); setTimeout(() => { door.visible = true; }, 4000); } }); },
     event: { at: 45, dur: 22, start(E) { const s = wallSpot(0.8, 0.1) || { x: room.bounds[0] - 0.35, z: 0, ry: Math.PI / 2 }, n = new THREE.Vector3(Math.sin(s.ry), 0, Math.cos(s.ry)), at = new THREE.Vector3(s.x, 1.3, s.z);
-        const patch = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.8, toneMapped: false })); patch.position.copy(at).addScaledVector(n, 0.06); patch.lookAt(at.clone().add(n)); scene.add(patch);
+        const patch = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), S.lit(new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.8, toneMapped: false }))); patch.position.copy(at).addScaledVector(n, 0.06); patch.lookAt(at.clone().add(n)); scene.add(patch);
         const B = { at, n: n.clone().negate(), until: performance.now() + 20000, sound: A.loopAt('spray', at, 0.6, 0.55) }; breaches.push(B); Object.assign(E.d, { B, patch, hp: 3 }); A.at(at, () => A.SFX.boom()); shake = Math.max(shake, 0.5); banner('METEOR STRIKE!'); toast('Hit the breach 3 times to seal it');
         strikes.push(E.d.st = { pos: at.clone(), r: 0.5, hit() { if (E.d.hp <= 0) return; E.d.hp--; I.sparks_(this.pos, 10, 0xffd27a); A.at(this.pos, () => A.SFX.metal(1, 0.8)); if (E.d.hp === 0) E.d.sealed = true; } }); },
       update(dt, now, E) { const left = (E.d.B.until - now) / 20000; alertBar(`Hull breach: oxygen ${Math.round(left * 100)}%`, left); E.d.patch.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(now * 0.01));
@@ -2850,6 +2850,14 @@ function updatePlayer(dt) {
 }
 const STEP = { classic: 'stone', abandoned: 'stone', haunted: 'wood', office: 'carpet', kitchen: 'stone', caryard: 'stone', studio: 'wood' };
 const sway = { x: 0, y: 0 }, IDLE = { p: new THREE.Vector3(), q: turn([0.27, 0.95, -0.05], [-0.25, 0, -1]) }, IDLEQ = [IDLE.q, turn([-0.06, 0.93, -0.3], [-0.25, 0, -1])], POSE = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, TWIST = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), wob = new THREE.Quaternion(), wobE = new THREE.Euler();
+// where the weapon's grip and tip are on the picture, so the swing can smear along its arc
+const lens = new THREE.Vector3(), arc = { grip: new THREE.Vector2(), tip: new THREE.Vector2(), v: new THREE.Vector2(), old: new THREE.Vector2(), on: false };
+function swingBlur(cam) {
+  S.blur = save.set.blur; S.near = driving ? 9 : room?.open && cam !== camera ? 6 : 1.2;
+  if (swingT < 0 || cam !== camera || !pivot.visible || W.hands || W.tool || state !== 'play') { S.swing = null; arc.on = false; return; }
+  const at = (y, out) => { v3.set(0, y, 0).applyMatrix4(pivot.matrix).applyMatrix4(camera.projectionMatrix); return out.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5); }; pivot.updateMatrix();
+  arc.old.copy(arc.tip); at(0, arc.grip); at(0.6, arc.tip); arc.v.subVectors(arc.tip, arc.old); S.swing = arc.on && arc.v.length() < 1.2 ? arc : null; arc.on = true;
+}
 const jab = k => k < 0.45 ? Math.sin(k / 0.45 * Math.PI / 2) : Math.cos((k - 0.45) / 0.55 * Math.PI / 2);
 let fistSide = 1;
 const breathe = () => Math.sin(breathT) * (0.004 + 0.011 * bod.effort);
@@ -2965,7 +2973,7 @@ function frame(now) {
     world.step(1 / 60, dt, 5);
     I.flush(); I.sync(dt); updateShades();
     for (const l of loose) { l.mesh.position.copy(l.body.interpolatedPosition); l.mesh.quaternion.copy(l.body.interpolatedQuaternion); }
-    for (const u of room.updates) u(t, dt);
+    for (const u of room.updates) u(t, dt, lens);
     fx = fx.filter(f => { f.life += rdt; const k = f.life / f.max; f.mesh.scale.setScalar(f.cam ? 1 + k * 0.4 : 0.2 + f.grow * Math.min(1, k * 1.6)); f.mesh.material.opacity = f.op * (1 - k);
       if (k >= 1) { f.mesh.removeFromParent(); f.mesh.material.dispose(); return false; } return true; });
     puffs = puffs.filter(o => { o.life += dt; const k = o.life / o.max; o.m.position.addScaledVector(o.v, dt); o.v.multiplyScalar(Math.pow(0.2, dt)); o.m.scale.setScalar(o.size * (0.5 + 1.6 * k)); o.m.material.opacity = o.op * (1 - k) * Math.min(1, k * 12); o.m.material.rotation += o.spin * dt; if (o.hot) { const h = S.realistic ? 1.5 : 1, c = o.m.material.color; k < 0.1 ? c.setRGB(h * 3, h * 2.2, h * 1.1) : c.setRGB(h, h * 0.36, h * 0.05).lerp(SOOT, Math.min(1, (k - 0.1) * (1.6 + Math.abs(o.spin) * 3))); } // fire cools from white to orange to soot
@@ -3011,8 +3019,8 @@ function frame(now) {
   }
   showAch(now);
   A.listener(camera.getWorldPosition(v4), camera.getWorldDirection(v2)); A.setMuffle(state === 'play' && (now < slowUntil || now < deafUntil));
-  const rc = viewCamera(rdt);
-  updateArms(rdt); if (state === 'play') drawMinimap(now);
+  const rc = viewCamera(rdt); rc.getWorldPosition(lens);
+  updateArms(rdt); swingBlur(rc); if (state === 'play') drawMinimap(now);
   if (vr.on) renderer.render(scene, camera); else S.render(scene, rc, t);
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); if (camera) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); } if (tpCam) { tpCam.aspect = innerWidth / innerHeight; tpCam.updateProjectionMatrix(); } S?.resize(innerWidth, innerHeight); });

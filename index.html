@@ -131,6 +131,7 @@ body.zen #tr,body.zen #combo,body.zen #rage{display:none}
 .pop.big{font-size:34px;color:var(--yellow)}
 .pop.small{font-size:16px;color:var(--muted)}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,-30%) scale(.6)}15%{opacity:1;transform:translate(-50%,-60%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
+#grade{position:fixed;inset:0;pointer-events:none;z-index:8;mix-blend-mode:soft-light}#grade:not([style*=grad]){display:none}
 #vig{position:fixed;inset:0;pointer-events:none;z-index:9;box-shadow:inset 0 0 160px 40px rgba(255,40,90,.55);opacity:0;transition:opacity .3s}
 body.rage #vig{opacity:1;animation:pulse .5s ease-in-out infinite alternate}
 @keyframes pulse{to{box-shadow:inset 0 0 200px 60px rgba(255,40,90,.75)}}
@@ -213,24 +214,24 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=37">
-<link rel="modulepreload" href="src/props.js?v=37">
-<link rel="modulepreload" href="src/career.js?v=37">
-<link rel="modulepreload" href="src/tour.js?v=37">
-<link rel="modulepreload" href="src/style.js?v=37">
-<link rel="modulepreload" href="src/scenes.js?v=37">
-<link rel="modulepreload" href="src/items.js?v=37">
-<link rel="modulepreload" href="src/audio.js?v=37">
-<link rel="modulepreload" href="src/models.js?v=37">
-<link rel="modulepreload" href="src/clay.js?v=37">
-<link rel="modulepreload" href="src/arms.js?v=37">
-<link rel="modulepreload" href="src/replay.js?v=37">
-<link rel="modulepreload" href="src/city.js?v=37">
-<link rel="modulepreload" href="src/surfaces.js?v=37">
+<link rel="modulepreload" href="src/main.js?v=38">
+<link rel="modulepreload" href="src/props.js?v=38">
+<link rel="modulepreload" href="src/career.js?v=38">
+<link rel="modulepreload" href="src/tour.js?v=38">
+<link rel="modulepreload" href="src/style.js?v=38">
+<link rel="modulepreload" href="src/scenes.js?v=38">
+<link rel="modulepreload" href="src/items.js?v=38">
+<link rel="modulepreload" href="src/audio.js?v=38">
+<link rel="modulepreload" href="src/models.js?v=38">
+<link rel="modulepreload" href="src/clay.js?v=38">
+<link rel="modulepreload" href="src/arms.js?v=38">
+<link rel="modulepreload" href="src/replay.js?v=38">
+<link rel="modulepreload" href="src/city.js?v=38">
+<link rel="modulepreload" href="src/surfaces.js?v=38">
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="vig"></div><div id="flash"></div><div id="toast"></div>
+<div id="grade"></div><div id="vig"></div><div id="flash"></div><div id="toast"></div>
 
 <div id="hud" class="hidden">
   <div class="box" id="tl"><div class="lbl">Time</div><div class="val" id="time">2:00</div></div>
@@ -351,6 +352,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
         <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
+        <label title="Realistic look only: a light smear on fast turns and swings"><input type="checkbox" class="set" data-k="blur"> Motion blur</label>
       </div>
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn alt" id="achBtn">Achievements</button><button class="btn alt" id="tutBtn">Play the tutorial</button></div>
     <p class="keys" id="keysDesk">
@@ -371,6 +373,7 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
         <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
+        <label title="Realistic look only: a light smear on fast turns and swings"><input type="checkbox" class="set" data-k="blur"> Motion blur</label>
       </div>
     <div class="vols">
         <label>Volume <input type="range" class="vol" data-v="master" min="0" max="100"></label>
@@ -426,6 +429,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=37"></script>
+<script type="module" src="src/main.js?v=38"></script>
 </body>
 </html>
