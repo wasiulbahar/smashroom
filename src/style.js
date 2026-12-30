@@ -7,8 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=42';
-import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=42';
+import { generate } from './surfaces.js?v=43';
+import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=43';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -307,10 +307,12 @@ export function makeStyle(name, renderer, quality) {
     if (S.bloom) S.bloom.threshold = GLINT / S.exposure;
   };
 
-  S.setQuality = (q, scene, camera) => {
+  S.setQuality = (q, scene, camera, k = 1, half = false) => { // k: share of the sharpness, half: shadows every other frame
+    const type = realistic && q !== 'low' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; if (renderer.shadowMap.type !== type) { renderer.shadowMap.type = type; scene.traverse(o => { for (const m of [o.material].flat()) if (m) m.needsUpdate = true; }); }
+    S.half = half; nth = 0; renderer.shadowMap.autoUpdate = true;
     S.quality = q; S.Q = QUALITY[q]; const L = S.look, tint = document.getElementById('grade');
     tint.style.background = realistic && !S.Q.post ? `linear-gradient(rgb(${L.hi.map(v => v * 128 | 0)}),rgb(${L.sh.map(v => v * 128 | 0)}))` : ''; // no effects pass at this quality: a plain tint over the picture instead
-    renderer.setPixelRatio(Math.min(devicePixelRatio, realistic ? S.Q.pr : 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, realistic ? S.Q.pr : 2) * k);
     scene.traverse(o => { if (o.isLight && o.castShadow) { o.shadow.mapSize.set(S.Q.shadow, S.Q.shadow); o.shadow.map?.dispose(); o.shadow.map = null; } });
     if (S.composer) { S.composer.passes.forEach(p => p.dispose?.()); S.composer.dispose(); S.composer = null; }
     if (realistic && S.Q.post) {
@@ -332,7 +334,7 @@ export function makeStyle(name, renderer, quality) {
     }
   };
   // how far the view moved since the last frame; nothing to do (and no cost) while you stand still
-  let last = null; const vp = new THREE.Matrix4(), was = new THREE.Matrix4(), dirA = new THREE.Vector3(), posA = new THREE.Vector3();
+  let last = null, nth = 0; const vp = new THREE.Matrix4(), was = new THREE.Matrix4(), dirA = new THREE.Vector3(), posA = new THREE.Vector3();
   function smear(cam) {
     const u = S.blurPass.uniforms, now = performance.now(), sw = S.swing; cam.updateMatrixWorld(); vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const dir = cam.getWorldDirection(dirA), pos = posA.setFromMatrixPosition(cam.matrixWorld);
     const turn = last && last.cam === cam ? last.dir.angleTo(dir) : 9, step = last ? last.pos.distanceTo(pos) : 9, dt = last ? Math.max(4, now - last.at) : 16, ok = S.blur && turn < 0.7 && step < 1.5; // a bigger jump is a cut, not a move
@@ -343,6 +345,7 @@ export function makeStyle(name, renderer, quality) {
   }
   S.resize = (w, h) => S.composer && S.composer.setSize(w, h);
   S.render = (scene, camera, t) => {
+    if (S.half) renderer.shadowMap.autoUpdate = !(nth++ % 2);
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; // once is enough for the mirror, the picture and the shading pass
     WET.uTime.value = t % 1000; FIRE_EV.value = Math.pow(S.exposure, 0.8); if (S.composer && S.mirror.on) drawMirror(renderer, scene, camera, { ...S.mirror, scale: S.Q.ssao ? 0.6 : 0.4, every: (S.Q.ssao ? 1 : 2) + (S.mirror.far < 80 ? 1 : 0) }); else if (WET.uMirK.value) noMirror();
     if (S.composer) { for (const p of S.composer.passes) if ('camera' in p) { p.camera = camera; if ('scene' in p) p.scene = scene; } S.grainPass.uniforms.time.value = t % 10; smear(camera); S.composer.render(); } else renderer.render(scene, camera); scene.matrixWorldAutoUpdate = true; // the camera can change (third person, driving)

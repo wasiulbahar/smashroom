@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { JOBS, UPGRADES, fresh, lockOf, nextJob, starsOf, settle, buy, totalStars } from '../src/career.js';
 import { planTour } from '../src/tour.js';
 import { makeTraffic } from '../src/traffic.js';
+import { makePace } from '../src/pace.js';
 
 const c = fresh(), G = (a, b, d) => [{ done: a }, { avoid: true, failed: !b }, { done: d }];
 assert.equal(nextJob(c), JOBS[0]); assert.ok(lockOf(c, JOBS[1]));
@@ -24,4 +25,8 @@ assert.equal(planTour({ bounds: [0, 1, 0, 1], obstacles: [], mess: [], start: { 
 let clock = 0; const T = makeTraffic(a => { const p = clock % 20; return (a === 'ns' ? p < 8 : p >= 10 && p < 18) ? 'green' : (a === 'ns' ? p < 10 : p >= 18) ? 'yellow' : 'red'; }), wreck = [{ x: 51.8, z: 25, hx: 1, hz: 2.2 }], stood = new Map(); for (let i = 0; i < 18; i++) T.add({ len: i % 8 ? 4.3 : 9 });
 for (let f = 0; f < 36000; f++) { clock += 1 / 30; T.step(1 / 30, wreck); for (const c of T.cars) { const w = c.v < 0.3 ? (stood.get(c) || 0) + 1 / 30 : 0; stood.set(c, w); assert.ok(w < 90, 'no gridlock'); if (c.wait > 14) T.move(c); }
   if (f % 5 === 0) for (const a of T.cars) for (const b of T.cars) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 1.4, 'cars never drive through each other'); }
+// the picture gets lighter only when that helps
+const run = (fpsAt, secs = 60, n = 5) => { const p = makePace(n, 40); for (let q = 0; q < secs;) { const dt = 1 / fpsAt(p.at, q); p.tick(dt); q += dt; } return p.at; };
+assert.equal(run(() => 60), 0, 'fast phone: untouched'); assert.equal(run(a => [20, 28, 36, 47, 60][a]), 3, 'stops as soon as it is smooth'); assert.equal(run(() => 30), 0, 'held at 30 by the phone: goes back');
+assert.equal(run(a => 12 + a * 3), 4, 'very slow: all the way down'); assert.equal(run((a, q) => q > 10 && q < 11 ? 8 : 60), 0, 'one hiccup changes nothing'); assert.equal(run(a => a ? 34 : 25), 1, 'keeps the step that helped');
 console.log('ok');

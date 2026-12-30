@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex, softBox } from './props.js?v=42';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=42';
-import { planTour } from './tour.js?v=42';
-import { makeTraffic } from './traffic.js?v=42';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=42';
-import { buildGear, SCENES } from './scenes.js?v=42';
-import { WET, makeFlame } from './firewater.js?v=42';
-import { dentMesh, createItems, DEFS } from './items.js?v=42';
-import * as A from './audio.js?v=42';
-import { preloadItemModels, loading } from './models.js?v=42';
-import { createClayFigure, preloadClayBody } from './clay.js?v=42';
-import { makeArms, swingPose, turn } from './arms.js?v=42';
-import { createReplay } from './replay.js?v=42';
-import { clayBody } from './clay.js?v=42';
+import { blobTex, softBox } from './props.js?v=43';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=43';
+import { planTour } from './tour.js?v=43';
+import { makePace } from './pace.js?v=43';
+import { makeTraffic } from './traffic.js?v=43';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=43';
+import { buildGear, SCENES } from './scenes.js?v=43';
+import { WET, makeFlame } from './firewater.js?v=43';
+import { dentMesh, createItems, DEFS } from './items.js?v=43';
+import * as A from './audio.js?v=43';
+import { preloadItemModels, loading } from './models.js?v=43';
+import { createClayFigure, preloadClayBody } from './clay.js?v=43';
+import { makeArms, swingPose, turn } from './arms.js?v=43';
+import { createReplay } from './replay.js?v=43';
+import { clayBody } from './clay.js?v=43';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -29,7 +30,7 @@ const gpu = detectGPU(renderer);
 // ---------- saved progress (this browser only)
 const SAVE_KEY = 'smashroom.v2';
 const save = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } })();
-save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, cine: true, blur: !isTouch, ...save.set }; save.career = { ...freshCareer(), ...save.career }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
+save.points ??= 0; save.smashed ??= 0; save.best ??= {}; save.vol ??= { master: 1, music: 1, sfx: 1 }; save.vol.amb ??= 1; save.done ??= {}; save.set ??= {}; save.set = { sens: 1, invert: false, fov: 72, shake: true, cine: true, blur: !isTouch, aim: true, btn: 1, ...save.set }; save.career = { ...freshCareer(), ...save.career }; save.stats ??= {}; save.ach ??= {}; save.words ??= ''; save.view ??= 'fp';
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 const WEAPONS = {
@@ -71,7 +72,15 @@ const vibrate = ms => { if (isTouch) try { navigator.vibrate?.(ms); } catch (e) 
 // ---------- world
 let opts = { mode: null, scene: 'classic', weapon: 'bat', quality: 'auto', music: true, gm: 'classic' };
 let S, scene, world, camera, I, room, pivot, weaponMesh, photoTex = null, W = WEAPONS.bat, figure = null;
-const qualityFor = () => opts.mode !== 'realistic' ? 'medium' : opts.quality === 'auto' ? gpu.tier : opts.quality;
+// lighter and lighter settings to fall back on: q = quality, k = share of the picture's sharpness, half = shadows redrawn every other frame
+const LADDER = [['high', 1], ['medium', 1], ['medium', 0.8], ['low', 1], ['low', 0.8, true], ['low', 0.65, true]], PLAIN = [1, 0.75, 0.56, 0.42].map((k, i) => ['medium', k, i > 1]);
+const paceAt = {}, paceKey = () => opts.mode + opts.scene, steps = () => opts.mode !== 'realistic' ? PLAIN.filter(([, k]) => k === 1 || Math.min(devicePixelRatio, 2) * k >= 0.7) : opts.quality === 'auto' ? LADDER.slice(LADDER.findIndex(([q]) => q === gpu.tier)) : [[opts.quality, 1]];
+let pace = null, paceTold = false;
+const qualityFor = () => (steps()[paceAt[paceKey()] || 0] || steps()[0])[0]; // a room that ran slow before starts out light
+function applyPace() { const [q, k, half] = steps()[pace.at]; S.setQuality(q, scene, camera, k, half); capLights(); }
+function capLights() { // light budget: below High quality only the strongest few point and spot lights stay on (each one costs on every pixel)
+  const cap = vr.on ? 4 : S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
+  ls.sort((a, b) => b.intensity - a.intensity).slice(cap).forEach(l => { l.visible = false; }); }
 
 // a phone held upright only shows a narrow slice of the room, so open the view up until it is about as wide as it is comfortable
 const viewFov = () => { const a = innerWidth / innerHeight, f = save.set.fov; return a >= 1 ? f : Math.max(f, Math.min(98, Math.atan(Math.tan(f * 0.44 * Math.PI / 180) / a) * 360 / Math.PI)); };
@@ -95,9 +104,7 @@ function build() {
   room = def.build({ scene, world, S, items: I }); room.dress?.(def.trim);
   if (room.shell) { const { w, d, h, oz } = room.shell; setRoomBox([-w / 2, 0, oz - d / 2], [w / 2, h, oz + d / 2]); }
   world.gravity.set(0, room.gravity ?? -9.82, 0); // the space station floats
-  { // light budget: below High quality only the strongest few point and spot lights stay on (each one costs on every pixel)
-    const cap = vr.on ? 4 : S.quality === 'high' ? 99 : S.quality === 'medium' ? 8 : 4, ls = []; scene.traverse(o => { if (o.isPointLight || o.isSpotLight) ls.push(o); });
-    ls.sort((a, b) => b.intensity - a.intensity).slice(cap).forEach(l => { l.visible = false; }); }
+  capLights(); pace = makePace(steps().length, isTouch ? 40 : 28, Math.min(paceAt[paceKey()] || 0, steps().length - 1));
   figure = room.clay ? createClayFigure({ scene, world, S, items: I, ...room.clay, onLoose: c => I.chunks.push(c) }) : null;
   S.setup(scene, camera, { ...def, id: opts.scene });
   pivot = new THREE.Group(); camera.add(pivot); equip(opts.weapon);
@@ -394,12 +401,23 @@ function heldImpact(hit) {
 function startSwing(type = defaultAttack()) {
   if (zen) ringChimes(); if (strikes.length) setTimeout(strikeFixtures, 110);
   if (swingT >= 0 || state !== 'play' || paused || driving) return;
-  if (held) { atk = 'held'; CW = heldStats(held); swingT = 0; hitDone = false; swingHold = 0; A.SFX.whoosh(CW.heavy); return; }
+  if (held) { atk = 'held'; CW = heldStats(held); swingT = 0; hitDone = false; swingHold = 0; aimHelp(); A.SFX.whoosh(CW.heavy); return; }
   if (W.tool) { atk = 'tool'; CW = W; swingT = 0; hitDone = true; swingHold = 0; useTool(); return; } // tools fire on the press; foam and broom keep going while held
   if (type !== 'swing' && !W.hands) type = 'swing';
   atk = type; CW = type === 'swing' ? W : { ...W, ...ATTACK[type] }; if (type === 'punch') fistSide = side = -side;
   swFrom = { p: pivot.position.clone(), q: pivot.quaternion.clone() }; swType = pickSwing(); bounce = 0; bod.effort = Math.min(1, bod.effort + (W.heavy ? 0.13 : 0.075));
-  swingT = 0; hitDone = false; swingHold = 0; A.SFX.whoosh(W.heavy || type === 'kick');
+  swingT = 0; hitDone = false; swingHold = 0; aimHelp(); A.SFX.whoosh(W.heavy || type === 'kick');
+}
+// touch only: as a swing starts, the view leans towards the thing you were nearly pointing at
+let aimAt = null;
+function aimHelp() {
+  aimAt = null; if (!isTouch || !save.set.aim || figure || vr.on) return; const o = camera.getWorldPosition(v1), f = camera.getWorldDirection(v2); let top = -1;
+  for (const it of I.list) { if (it.dead || it.held) continue; v3.copy(it.body.position).sub(o); const d = v3.length(); if (d > CW.reach + it.def.size * 0.5 + 0.3) continue; const dot = v3.normalize().dot(f), s = dot * 3 - d * 0.3; if (dot > 0.86 && s > top) { top = s; aimAt = it; } }
+}
+function easeAim(dt) {
+  if (!aimAt) return; if (swingT < 0 || hitDone || aimAt.dead) { aimAt = null; return; }
+  const o = camera.getWorldPosition(v1), p = aimAt.body.position, k = 1 - Math.exp(-12 * dt), turn = Math.atan2(o.x - p.x, o.z - p.z) - player.yaw;
+  player.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k; if (atk !== 'kick') player.pitch += (Math.max(-1.35, Math.min(1.2, Math.atan2(p.y - o.y, Math.hypot(p.x - o.x, p.z - o.z)))) - player.pitch) * k; // a kick goes low by itself
 }
 function doHit() {
   const origin = camera.getWorldPosition(v1), fwd = camera.getWorldDirection(v2), hits = [];
@@ -2639,12 +2657,12 @@ async function startSession(intro) {
   if (intro === true && cineOk()) await entrance();
   Object.assign(player, { x: room.start.x, z: room.start.z, yaw: 0, pitch: -0.18 });
   timeLeft = room.zen ? Infinity : opts.gm === 'targets' ? 90 : opts.gm === 'classic' ? SESSION : job() ? job().time + 10 * up('time') : Infinity; document.body.classList.toggle('zen', !!room.zen);
-  score = 0; smashed = 0; combo = 0; bestCombo = 0; rageMeter = 0; rageUntil = 0; byKind = {}; restocking = false; throws = 0;
+  score = 0; smashed = 0; combo = 0; bestCombo = 0; rageMeter = 0; rageUntil = 0; document.body.classList.remove('rage'); byKind = {}; restocking = false; throws = 0;
   keys.KeyC = false; bod.effort = 0;
   elapsed = 0; figureDowned = false; targetsHit = 0; kick = 0; goldenAt = performance.now() + 8000;
   if (opts.gm === 'attack') { I.batch(room.pool, room.slots, 8); I.pyramid(room.slots); }
   if (opts.gm === 'targets') for (let i = 0; i < 4; i++) spawnTarget();
-  state = 'play'; paused = false; fpsT = 0; fpsN = 0;
+  state = 'play'; paused = false;
   replay.start();
   mission = null; nextMission = performance.now() + 9000; $('mission').classList.add('hidden'); $('tut').classList.add('hidden'); tut = null;
   if (!save.tut || tutAgain) { tutAgain = false; startTut(); }
@@ -2755,12 +2773,13 @@ document.querySelectorAll('.vol').forEach(el => {
   el.value = Math.round(save.vol[el.dataset.v] * 100);
   el.oninput = () => { save.vol[el.dataset.v] = el.value / 100; document.querySelectorAll(`.vol[data-v=${el.dataset.v}]`).forEach(o => { o.value = el.value; }); A.setVolume(save.vol); persist(); };
 });
+const btnSize = () => $('touch').style.setProperty('--btn', save.set.btn); btnSize();
 document.querySelectorAll('.set').forEach(el => {
   const k = el.dataset.k; if (el.type === 'checkbox') el.checked = !!save.set[k]; else el.value = save.set[k];
   el.oninput = el.onchange = () => {
     save.set[k] = el.type === 'checkbox' ? el.checked : +el.value;
     document.querySelectorAll(`.set[data-k=${k}]`).forEach(o => { if (o !== el) { if (o.type === 'checkbox') o.checked = el.checked; else o.value = el.value; } });
-    if (k === 'cine') renderLobby(); if (k === 'fov' && camera) { camera.fov = viewFov(); camera.updateProjectionMatrix(); }
+    if (k === 'btn') btnSize(); if (k === 'cine') renderLobby(); if (k === 'fov' && camera) { camera.fov = viewFov(); camera.updateProjectionMatrix(); }
     persist();
   };
 });
@@ -2807,7 +2826,7 @@ $('photoInput').onchange = e => {
   img.src = URL.createObjectURL(f); e.target.value = '';
 };
 $('photoClear').onclick = () => { photoTex = null; renderLobby(); build(); };
-if (isTouch) $('keysDesk').textContent = 'Left thumb moves (push all the way to run), right thumb looks. Smash swings, hold it to wind up a heavy hit. Grab picks things up; hold Throw to throw harder. Pound slams the ground. Duck gets you down low to hit things on the floor.';
+if (isTouch) $('keysDesk').textContent = 'Left thumb moves (push all the way to run), right thumb looks. Smash swings, hold it to wind up a heavy hit, and drag from it to aim. Grab picks things up; hold Throw to throw harder. Pound slams the ground. Duck gets you down low to hit things on the floor.';
 // installable app: offline play after the first visit
 if ('serviceWorker' in navigator && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hidden'); });
@@ -2844,7 +2863,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys[e.code] = false);
 
-let joyId = null, joyO = null, lookId = null, lookLast = null;
+let joyId = null, joyO = null, lookId = null, lookLast = null, lookSlack = 0;
 // phones: play sideways without touching the phone's own rotation setting. Browsers only allow the turn in full screen, iPhones not at all
 const turned = on => document.body.classList.toggle('turned', on);
 async function rotateScreen() {
@@ -2858,7 +2877,8 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 const tl = $('touch');
 tl.addEventListener('pointerdown', e => {
   const id = e.target.id; if (id && id.endsWith('Btn')) { vibrate(8); try { e.target.setPointerCapture(e.pointerId); } catch (_) {} } // the finger can slide off and the release still counts
-  if (id === 'smashBtn') { mouseHeld = true; startSwing(); return; }
+  const look = slack => { if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY, t: e.timeStamp }; lookSlack = slack; } };
+  if (id === 'smashBtn') { mouseHeld = true; startSwing(); look(10); return; } // the thumb on Smash can aim too: keep it down and drag
   if (id === 'grabBtn') { if (grav) gravDrop(); else if (held) dropHeld(); else if (!carKey() && !(!hlTarget && (petPet() || feedKoi() || storyUse()))) grab(hlTarget || findGrabTarget()); return; }
   if (id === 'throwBtn') { if (held) { charging = true; chargeT = 0; } return; } // hold to throw harder
   if (id === 'kickBtn') { startSwing('kick'); return; }
@@ -2867,12 +2887,18 @@ tl.addEventListener('pointerdown', e => {
   if (id === 'viewBtn') { toggleView(); return; }
   if (id === 'rotBtn' || id === 'pauseBtn') return; // these act on click: going full screen needs a finished tap
   if (e.clientX < innerWidth * 0.45 && joyId === null) { joyId = e.pointerId; joyO = { x: e.clientX, y: e.clientY }; const j = $('joy'); j.style.left = e.clientX + 'px'; j.style.top = e.clientY + 'px'; j.classList.remove('hidden'); }
-  else if (lookId === null) { lookId = e.pointerId; lookLast = { x: e.clientX, y: e.clientY }; }
+  else look(0);
 });
 tl.addEventListener('pointermove', e => {
-  if (e.pointerId === joyId) { const dx = Math.max(-55, Math.min(55, e.clientX - joyO.x)), dy = Math.max(-55, Math.min(55, e.clientY - joyO.y));
-    joy.x = dx / 55; joy.y = dy / 55; $('knob').style.transform = `translate(${dx}px,${dy}px)`; }
-  if (e.pointerId === lookId) { const k = 0.006 * save.set.sens; player.yaw -= (e.clientX - lookLast.x) * k; player.pitch = Math.max(-1.35, Math.min(1.2, player.pitch - (e.clientY - lookLast.y) * k * (save.set.invert ? -1 : 1))); lookLast = { x: e.clientX, y: e.clientY }; }
+  if (e.pointerId === joyId) { let dx = e.clientX - joyO.x, dy = e.clientY - joyO.y; const d = Math.hypot(dx, dy), over = Math.max(0, 1 - 55 / d);
+    if (over) { joyO.x += dx * over; joyO.y += dy * over; dx *= 1 - over; dy *= 1 - over; $('joy').style.left = joyO.x + 'px'; $('joy').style.top = joyO.y + 'px'; } // the stick follows a thumb that wanders off
+    joy.x = d < 7 ? 0 : dx / 55; joy.y = d < 7 ? 0 : dy / 55; $('knob').style.transform = `translate(${dx}px,${dy}px)`; }
+  if (e.pointerId === lookId) {
+    const dx = e.clientX - lookLast.x, dy = e.clientY - lookLast.y; if (lookSlack && Math.hypot(dx, dy) < lookSlack) return; // a shaky tap on Smash is not a drag
+    const v = Math.hypot(dx, dy) / Math.max(4, e.timeStamp - lookLast.t); if (lookSlack) lookSlack = 0; else { // slow drags are fine, quick flicks turn further
+      const k = 0.006 * save.set.sens * Math.min(1.5, 0.7 + 0.45 * v) * (save.set.aim && hlTarget && !held ? 0.7 : 1); if (v > 0.6) aimAt = null; // and the view is stickier on something you can reach
+      player.yaw -= dx * k; player.pitch = Math.max(-1.35, Math.min(1.2, player.pitch - dy * k * (save.set.invert ? -1 : 1))); }
+    lookLast = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }
 });
 const tEnd = e => {
   if (e.target.id === 'smashBtn') mouseHeld = false;
@@ -2982,10 +3008,10 @@ function updateBody(dt) {
   const was = Math.sin(breathT); breathT += dt * (1.5 + 4.2 * bod.effort); const is = Math.sin(breathT); if (bod.effort > 0.5 && !room.zen) { if (was < 0 && is >= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, true); if (was > 0 && is <= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, false); }
 }
 
-let last = performance.now(), orbit = 0, fpsT = 0, fpsN = 0;
+let last = performance.now(), orbit = 0;
 function frame(now) {
   if (!scene) return;
-  const rdt = Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now; // never negative, so shake and fades cannot blow up
+  const real = (now - last) / 1000, rdt = Math.max(0, Math.min(real, 0.05)); last = now; // never negative, so shake and fades cannot blow up
   if (gear) return gearFrame(rdt, now);
   const dt = now < freezeUntil ? 0 : rdt * (finale?.p ? 0.13 : now < slowUntil ? 0.25 : 1) * (room.zen ? 0.6 : 1), t = now / 1000; // zen: everything falls and breaks slowly
   const playing = state === 'play' && !paused;
@@ -2993,7 +3019,7 @@ function frame(now) {
   if (playing && finale?.p) { finale.t += rdt; if (finale.t > 1.9) endSession(); }
   else if (playing) {
     if (!tut) timeLeft -= rdt; // the clock waits while you learn
-    if (driving) updateDriving(rdt); else if (vr.on) vrUpdate(rdt, now); else updatePlayer(rdt);
+    if (driving) updateDriving(rdt); else if (vr.on) vrUpdate(rdt, now); else { updatePlayer(rdt); easeAim(rdt); }
     updateCars(rdt, now); if (room.follow) { room.follow.x = player.x; room.follow.z = player.z; A.setRain(room.day ? room.day.rain : 0); }
     updateTut(); updateMission(now); updateLamps(now); updatePipes(dt, now); updateHeat(rdt, now); updateTools(rdt, now); updateSpills(rdt); updateSprings(dt); updateRooms(rdt, now);
     if (mouseHeld && swingT < 0) startSwing();
@@ -3025,11 +3051,7 @@ function frame(now) {
       setTimeout(() => { if (state === 'play') { if (room.restock) room.restock(); I.batch(room.pool, room.slots, batchSize()); if (Math.random() < 0.5) I.pyramid(room.slots); spawnPhotos(); applyWords(); } restocking = false; }, 700);
     }
     if (state === 'play' && (timeLeft <= 0 || finale && !finale.p)) callTime(rdt, now);
-    // automatic quality: step down if it runs slow
-    fpsT += rdt; fpsN++;
-    if (fpsT > 3) { const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
-      if (opts.mode === 'realistic' && opts.quality === 'auto' && fps < 28 && S.quality !== 'low') {
-        const next = S.quality === 'high' ? 'medium' : 'low'; S.setQuality(next, scene, camera); toast(`Running slow, switched to ${next} quality`); } }
+    if (!vr.on && pace.tick(real)) { const down = pace.at > (paceAt[paceKey()] || 0); paceAt[paceKey()] = pace.at; if (down || steps()[pace.at][0] === S.quality) applyPace(); /* going back up a quality rebuilds every material, seconds of freeze: that waits for the next round */ if (down && !paceTold) { paceTold = true; toast('Made the picture a little lighter so the game stays smooth'); } }
   }
   if (!paused) {
     updateHeld(dt);
@@ -3231,4 +3253,4 @@ $('vrBtn').onclick = () => enterVR();
 renderMode();
 opts.mode = 'stylized'; build(); opts.mode = null; // background behind the first screen
 renderer.setAnimationLoop(frame); // the same loop drives the screen and a VR headset
-window.__smash = { burstPipe, spill, ignite, get fires() { return fires; }, set wet(v) { wet = v; }, get gear() { return gear; }, get finale() { return finale; }, get tour() { return tour; }, set timeLeft(v) { timeLeft = v; }, get story() { return story; }, startJob, openCareer, JOBS, endTour, SCENES, A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return flow ? flow.cars.map(c => c.car) : []; }, get flow() { return flow; }, addDriver, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };
+window.__smash = { get pace() { return pace; }, burstPipe, spill, ignite, get fires() { return fires; }, set wet(v) { wet = v; }, get gear() { return gear; }, get finale() { return finale; }, get tour() { return tour; }, set timeLeft(v) { timeLeft = v; }, get story() { return story; }, startJob, openCareer, JOBS, endTour, SCENES, A, get I() { return I; }, get figure() { return figure; }, get W() { return W; }, startSwing, get swingT() { return swingT; }, tick(n = 1, ms = 16) { for (let i = 0; i < n; i++) { last = performance.now() - ms; frame(performance.now()); } }, get state() { return state; }, get S() { return S; }, player, startSession, get camera() { return camera; }, grab, throwHeld, findGrabTarget, opts, get room() { return room; }, get mission() { return mission; }, save, get shots() { return shots; }, get bin() { return bin; }, get swept() { return swept; }, get mouseHeld() { return mouseHeld; }, set mouseHeld(v) { mouseHeld = v; }, get shake() { return shake; }, get kick() { return kick; }, get cars() { return cars; }, get traffic() { return flow ? flow.cars.map(c => c.car) : []; }, get flow() { return flow; }, addDriver, get renderer() { return renderer; }, get driving() { return driving; }, carKey, toggleView, get view() { return view; }, get wrecks() { return wrecks; }, get grav() { return grav; }, get paused() { return paused; }, get boss() { return boss; }, spawnBoss, get elapsed() { return elapsed; }, equip, placeToy, get basement() { return basement; }, get floorY() { return floorY; }, get storm() { return storm; }, get fires() { return fires; }, jumpY, get pet() { return pet; }, get zen() { return zen; }, get smoke() { return smoke; }, get hot() { return hot; }, petPet, feedKoi, petScare, damageCar, get vr() { return vr; }, vrRig, vrBanner, get cityAlarms() { return cityAlarms; }, get story() { return story; }, get strikes() { return strikes; }, strikeFixtures };

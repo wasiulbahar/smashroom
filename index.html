@@ -176,11 +176,13 @@ details.about p{margin:6px 0}
 #joy{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:3px solid rgba(255,247,234,.5);border-radius:50%;pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;background:rgba(255,247,234,.6);border-radius:50%}
 .tbtn{position:absolute;right:22px;border-radius:50%;font-family:Bungee,Impact,sans-serif;color:var(--text);border:4px solid var(--ink);box-shadow:4px 4px 0 var(--ink)}
-#smashBtn{bottom:56px;width:96px;height:96px;font-size:16px;background:var(--pink)}
-#grabBtn{bottom:166px;width:74px;height:74px;font-size:13px;background:var(--teal);color:var(--ink)}
-#kickBtn{bottom:66px;right:130px;width:70px;height:70px;font-size:13px;background:var(--yellow);color:var(--ink)}
-#throwBtn{bottom:150px;right:128px;width:80px;height:80px;font-size:13px;background:#f08a2a;color:var(--ink)}
-.tbtn.sm{width:56px;height:56px;font-size:10px;background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);border-width:3px}#poundBtn{bottom:262px}#crouchBtn{bottom:326px;background:#bfe3d0}#viewBtn{bottom:262px;right:90px;background:#d8d0e8}
+#touch{--u:calc(var(--btn,1)*1px)}#smashBtn{right:calc(18*var(--u));bottom:max(40px,calc(40*var(--u)));width:calc(100*var(--u));height:calc(100*var(--u));font-size:calc(17*var(--u));background:var(--pink)}
+#grabBtn{right:calc(26*var(--u));bottom:calc(156*var(--u));width:calc(76*var(--u));height:calc(76*var(--u));font-size:calc(14*var(--u));background:var(--teal);color:var(--ink)}
+#kickBtn{right:calc(138*var(--u));bottom:calc(44*var(--u));width:calc(72*var(--u));height:calc(72*var(--u));font-size:calc(14*var(--u));background:var(--yellow);color:var(--ink)}
+#throwBtn{right:calc(122*var(--u));bottom:calc(132*var(--u));width:calc(82*var(--u));height:calc(82*var(--u));font-size:calc(14*var(--u));background:#f08a2a;color:var(--ink)}
+.tbtn{padding:0;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}.tbtn.sm{width:calc(60*var(--u));height:calc(60*var(--u));font-size:calc(12*var(--u));background:var(--yellow);color:var(--ink);box-shadow:3px 3px 0 var(--ink);border-width:3px}#rotBtn,#pauseBtn{width:56px;height:56px;font-size:11px}
+#poundBtn{right:calc(34*var(--u));bottom:calc(252*var(--u))}#crouchBtn{right:calc(34*var(--u));bottom:calc(328*var(--u));background:#bfe3d0}#viewBtn{right:calc(112*var(--u));bottom:calc(252*var(--u));background:#d8d0e8}
+.tch{display:none!important}@media (pointer:coarse){.sets .tch{display:flex!important}.vols{gap:6px 18px}.vols label{min-height:40px}.vols input{height:32px}.vols input[type=checkbox]{width:26px;height:26px}}
 .tbtn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 #installBtn{margin-right:8px}
 #cine{position:fixed;inset:0;z-index:14;pointer-events:none;background:linear-gradient(to top,rgba(10,7,16,.72),transparent 42%);font-family:Rubik,sans-serif}#cine::before,#cine::after{content:'';position:absolute;left:0;right:0;height:8vh;background:#0a0710}#cine::before{top:0}#cine::after{bottom:0}
@@ -208,15 +210,15 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 #hud:has(:is(#mission,#boss,#alert):not(.hidden)) #jobs{display:none}#toast{top:112px}#hud:has(#minimap:not(.hidden)) #mission{top:164px;left:14px;transform:none;width:calc(100vw - 192px)}}
 @media (pointer:coarse){#tut{bottom:auto;top:104px;width:min(420px,calc(100vw - 28px));box-sizing:border-box}#tutSkip{font-size:15px;font-weight:600;color:var(--ink);background:var(--yellow);border:3px solid var(--ink);border-radius:10px;padding:10px 20px;min-height:44px;margin-top:6px;text-decoration:none}
 #intro{top:104px;padding:10px 14px}#introName{font-size:17px}#introText{font-size:14px}#hud:has(#intro:not(.hidden,.fade)) #jobs{display:none}#jobs{font-size:12px}#hud #combo{top:calc(50% + 50px);left:14px;right:auto;font-size:22px}}
-@media (pointer:coarse) and (max-height:500px){#tut,#intro{top:12px;width:min(420px,calc(100vw - 300px))}#mission{max-width:none;min-width:0;width:calc(100vw - 420px)}#rage{width:24vw;bottom:10px}#jobs{top:96px}#alert{top:106px;width:30vw}
+@media (pointer:coarse) and (max-height:500px){#tut,#intro{top:12px;width:min(420px,calc(100vw - 300px))}#mission{max-width:none;min-width:0;width:calc(100vw - 420px)}#rage{width:20vw;left:calc(50% - 30px);bottom:10px}#jobs{top:96px}#alert{top:106px;width:30vw}
 #minimap{width:92px;height:92px;top:12px;right:138px}#hud:has(#minimap:not(.hidden)) #mission{left:142px;transform:none;width:calc(100vw - 390px)}#hud:has(#heat:not(.hidden)) #jobs{top:156px}
-#smashBtn{bottom:16px}#grabBtn{bottom:124px}#throwBtn{bottom:148px;right:126px}#poundBtn{bottom:14px;right:128px}#crouchBtn{bottom:78px;right:128px}#viewBtn{bottom:14px;right:192px}#kickBtn{bottom:76px;right:192px}#toast{top:auto;bottom:80px;max-width:42vw;box-sizing:border-box}#hud #combo{top:auto;bottom:38px;left:50%;transform:translateX(-50%);white-space:nowrap}}
+#touch{--u:calc(min(var(--btn,1),1.1)*1px)}#smashBtn{bottom:calc(16*var(--u))}#grabBtn{bottom:calc(130*var(--u))}#throwBtn{bottom:calc(156*var(--u));right:calc(130*var(--u))}#poundBtn{bottom:calc(14*var(--u));right:calc(132*var(--u))}#crouchBtn{bottom:calc(86*var(--u));right:calc(132*var(--u))}#viewBtn{bottom:calc(14*var(--u));right:calc(204*var(--u))}#kickBtn{bottom:calc(86*var(--u));right:calc(204*var(--u))}#toast{top:auto;bottom:80px;max-width:42vw;box-sizing:border-box}#hud #combo{top:auto;bottom:38px;left:50%;transform:translateX(-50%);white-space:nowrap}}
 /* turn the screen sideways: offered upright, and again to go back if we did the turning */
 .rot{display:none}#rotBtn{top:14px;right:auto;left:130px;background:var(--teal)}
 @media (pointer:coarse) and (orientation:portrait){.rot{display:inline-block}}
 @media (max-width:420px){#tl .val,#tr .val{font-size:22px}#tr{padding-left:10px;padding-right:10px}}
 @media (pointer:coarse) and (orientation:landscape){.turned .rot{display:inline-block}#rotBtn{top:auto;bottom:10px;left:78px}}
-@media (max-height:500px){#pause .panel{display:flex;flex-direction:column}#pause h1{order:-2}#pause .row{order:-1;margin:0 0 12px}}
+@media (max-height:500px),(pointer:coarse){#pause .panel{display:flex;flex-direction:column}#pause h1{order:-2}#pause .row{order:-1;margin:0 0 12px}}
 #pauseBtn{right:auto;left:10px;bottom:10px;background:#d8d0e8}
 </style>
 <script type="importmap">{"imports":{
@@ -226,23 +228,24 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
 <!-- fetch the code side by side instead of one import at a time -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js" crossorigin>
-<link rel="modulepreload" href="src/main.js?v=42">
-<link rel="modulepreload" href="src/props.js?v=42">
-<link rel="modulepreload" href="src/career.js?v=42">
-<link rel="modulepreload" href="src/tour.js?v=42">
-<link rel="modulepreload" href="src/style.js?v=42">
-<link rel="modulepreload" href="src/scenes.js?v=42">
-<link rel="modulepreload" href="src/items.js?v=42">
-<link rel="modulepreload" href="src/audio.js?v=42">
-<link rel="modulepreload" href="src/models.js?v=42">
-<link rel="modulepreload" href="src/clay.js?v=42">
-<link rel="modulepreload" href="src/arms.js?v=42">
-<link rel="modulepreload" href="src/replay.js?v=42">
-<link rel="modulepreload" href="src/city.js?v=42">
-<link rel="modulepreload" href="src/blocks.js?v=42">
-<link rel="modulepreload" href="src/traffic.js?v=42">
-<link rel="modulepreload" href="src/surfaces.js?v=42">
-<link rel="modulepreload" href="src/firewater.js?v=42">
+<link rel="modulepreload" href="src/main.js?v=43">
+<link rel="modulepreload" href="src/props.js?v=43">
+<link rel="modulepreload" href="src/career.js?v=43">
+<link rel="modulepreload" href="src/tour.js?v=43">
+<link rel="modulepreload" href="src/style.js?v=43">
+<link rel="modulepreload" href="src/scenes.js?v=43">
+<link rel="modulepreload" href="src/items.js?v=43">
+<link rel="modulepreload" href="src/audio.js?v=43">
+<link rel="modulepreload" href="src/models.js?v=43">
+<link rel="modulepreload" href="src/clay.js?v=43">
+<link rel="modulepreload" href="src/arms.js?v=43">
+<link rel="modulepreload" href="src/replay.js?v=43">
+<link rel="modulepreload" href="src/city.js?v=43">
+<link rel="modulepreload" href="src/blocks.js?v=43">
+<link rel="modulepreload" href="src/traffic.js?v=43">
+<link rel="modulepreload" href="src/pace.js?v=43">
+<link rel="modulepreload" href="src/surfaces.js?v=43">
+<link rel="modulepreload" href="src/firewater.js?v=43">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -364,6 +367,8 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
     <div class="vols sets">
         <label>Look speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
+        <label class="tch">Button size <input type="range" class="set" data-k="btn" min="0.85" max="1.2" step="0.05"></label>
+        <label class="tch" title="The view leans towards what you are about to hit"><input type="checkbox" class="set" data-k="aim"> Aim help</label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
         <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
@@ -385,6 +390,8 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
     <div class="vols sets">
         <label>Look speed <input type="range" class="set" data-k="sens" min="0.3" max="2.5" step="0.05"></label>
         <label>Field of view <input type="range" class="set" data-k="fov" min="60" max="95" step="1"></label>
+        <label class="tch">Button size <input type="range" class="set" data-k="btn" min="0.85" max="1.2" step="0.05"></label>
+        <label class="tch" title="The view leans towards what you are about to hit"><input type="checkbox" class="set" data-k="aim"> Aim help</label>
         <label><input type="checkbox" class="set" data-k="invert"> Invert look</label>
         <label><input type="checkbox" class="set" data-k="shake"> Screen shake</label>
         <label title="Gearing up before a round, the last hit and the walk through the mess after it"><input type="checkbox" class="set" data-k="cine"> Cinematics</label>
@@ -444,6 +451,6 @@ body:has(#cine:not(.hidden)) :is(#pops,#toast){opacity:0!important}
   </div>
 </div>
 
-<script type="module" src="src/main.js?v=42"></script>
+<script type="module" src="src/main.js?v=43"></script>
 </body>
 </html>
