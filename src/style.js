@@ -7,8 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { generate } from './surfaces.js?v=44';
-import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=44';
+import { generate } from './surfaces.js?v=45';
+import { WET, wettable, drawMirror, noMirror, FIRE_EV } from './firewater.js?v=45';
 
 // Poly Haven CC0 textures in assets/textures (id_diff/nor/rough.webp), or `gen` for one made in code (surfaces.js).
 // color = the flat colour used by the stylized look. m = how many metres one repeat covers in real life. grain = which way the wood runs in the picture.
@@ -319,7 +319,7 @@ export function makeStyle(name, renderer, quality) {
       const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio(), c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w * pr, h * pr, THREE.UnsignedIntType) })); c.setPixelRatio(pr); // samples: smooth edges
       c.addPass(new RenderPass(scene, camera));
       const mb = S.blurPass = new ShaderPass(BLUR), draw = mb.render; mb.enabled = false; mb.render = (R, w2, r2) => { mb.uniforms.tDepth.value = r2.depthTexture; draw.call(mb, R, w2, r2); }; c.addPass(mb); last = null;
-      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; const hide = ao.overrideVisibility; ao.overrideVisibility = () => { hide.call(ao); ao.scene.traverse(o => { if (o.isMesh && o.material.isShaderMaterial) o.visible = false; }); }; c.addPass(ao); // beams of light cast no shade
+      if (S.Q.ssao) { const ao = new SSAOPass(scene, camera, w, h); ao.kernelRadius = 0.6; ao.minDistance = 0.002; ao.maxDistance = 0.06; const hide = ao.overrideVisibility; ao.overrideVisibility = () => { hide.call(ao); ao.scene.traverse(o => { if (o.isSprite || o.isMesh && o.material.isShaderMaterial) o.visible = false; }); }; c.addPass(ao); // beams of light and puffs of dust cast no shade
       }
       c.addPass(S.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.42, 0.6, GLINT / S.exposure)); S.bloom.materialHighPassFilter.fragmentShader = GLOW_PICK;
       c.addPass(new OutputPass());

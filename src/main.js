@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { blobTex, softBox } from './props.js?v=44';
-import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=44';
-import { planTour } from './tour.js?v=44';
-import { makePace } from './pace.js?v=44';
-import { makeTraffic } from './traffic.js?v=44';
-import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=44';
-import { buildGear, SCENES } from './scenes.js?v=44';
-import { WET, makeFlame } from './firewater.js?v=44';
-import { dentMesh, createItems, DEFS } from './items.js?v=44';
-import * as A from './audio.js?v=44';
-import { preloadItemModels, loading } from './models.js?v=44';
-import { createClayFigure, preloadClayBody } from './clay.js?v=44';
-import { makeArms, swingPose, turn } from './arms.js?v=44';
-import { createReplay } from './replay.js?v=44';
-import { clayBody } from './clay.js?v=44';
+import { blobTex, softBox } from './props.js?v=45';
+import { JOBS, UPGRADES, fresh as freshCareer, totalStars, lockOf, nextJob, settle as settleJob, priceOf, buy } from './career.js?v=45';
+import { planTour } from './tour.js?v=45';
+import { makePace } from './pace.js?v=45';
+import { makeTraffic } from './traffic.js?v=45';
+import { makeStyle, detectGPU, canvasTex, texturesReady, setRoomBox } from './style.js?v=45';
+import { buildGear, SCENES } from './scenes.js?v=45';
+import { WET, makeFlame } from './firewater.js?v=45';
+import { dentMesh, createItems, DEFS } from './items.js?v=45';
+import * as A from './audio.js?v=45';
+import { preloadItemModels, loading } from './models.js?v=45';
+import { createClayFigure, preloadClayBody } from './clay.js?v=45';
+import { makeArms, swingPose, turn, windUp, carryArc } from './arms.js?v=45';
+import { createReplay } from './replay.js?v=45';
+import { clayBody } from './clay.js?v=45';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
@@ -548,7 +548,7 @@ function grab(it) {
   if (!it || held) return;
   setHighlight(null); held = it; it.held = true; it.thrown = false;
   it.body.type = CANNON.Body.KINEMATIC; it.body.velocity.setZero(); it.body.angularVelocity.setZero(); it.body.wakeUp();
-  const bx = new THREE.Box3().setFromObject(it.mesh), b = bx.getSize(new THREE.Vector3()); it.hy = (bx.max.y + bx.min.y) / 2 - it.body.position.y; it.hw = Math.max(0.02, Math.min(b.x, b.z) / 2); it.hh = b.y / 2; it.two = Math.max(b.x, b.y, b.z) > 0.36 || (it.def.mass || 1) > 3; grabT = 0;
+  const q = it.mesh.quaternion.clone(); it.mesh.quaternion.identity(); it.mesh.updateMatrixWorld(true); const bx = new THREE.Box3().setFromObject(it.mesh), b = bx.getSize(new THREE.Vector3()); it.mesh.quaternion.copy(q); /* measured the way you will hold it */ it.hy = (bx.max.y + bx.min.y) / 2 - it.body.position.y; it.two = Math.max(b.x, b.y, b.z) > 0.36 || (it.def.mass || 1) > 3; it.hw = Math.max(0.02, (it.two ? b.x : Math.min(b.x, b.z)) / 2); it.hh = b.y / 2; grabT = 0;
   A.SFX.grab(); emit('grab');
 }
 function throwHeld(power) {
@@ -566,19 +566,20 @@ function dropHeld() {
   if (!held) return; const it = held; held = null; charging = false;
   it.body.type = CANNON.Body.DYNAMIC; it.body.wakeUp(); it.held = false; it.body.velocity.set(0, 0.5, 0);
 }
+const HQ = new CANNON.Quaternion();
 function updateHeld(dt) {
   if (!held) return;
   if (held.dead) { held = null; return; }
   const cam = camera.getWorldPosition(v1), fwd = camera.getWorldDirection(v2), right = v3.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
   const dist = 0.8 + held.def.size * 0.6;
-  const k = atk === 'held' && swingT >= 0 ? Math.sin(Math.min(1, swingT) * Math.PI) : 0; // swinging it: out, across and back
-  v4.copy(cam).addScaledVector(fwd, dist + 0.35 * k).addScaledVector(right, 0.22 - 0.55 * k).add({ x: 0, y: -0.18 + 0.12 * k, z: 0 });
+  const on = atk === 'held' && swingT >= 0, k = on ? carryArc(swingT) : 0, u = poundArm(); // swinging it: drawn back, across, and home again
+  v4.copy(cam).addScaledVector(fwd, dist + (on ? 0.35 * Math.sin(Math.min(1, swingT) * Math.PI) ** 2 : 0)).addScaledVector(right, 0.22 - 0.55 * k).add({ x: 0, y: -0.18 + 0.12 * Math.abs(k) + 0.3 * u, z: 0 });
   if (charging) { const c = Math.min(1, chargeT / 0.8); v4.addScaledVector(fwd, -0.22 * c).addScaledVector(right, 0.12 * c).y += 0.2 * c; } // drawn back over the shoulder
   v4.y = Math.max(v4.y, Math.max(0.12, held.hh || 0));
   if (grabT < 0.13) { held.body.velocity.set(0, 0, 0); return; } // the hand has to get there first
-  const b = held.body.position, f = 14 + 30 * k;
+  const b = held.body.position, f = on ? 44 : 16 / Math.pow(Math.max(1, held.def.mass || 1), 0.25); // heavy things lag behind your view
   held.body.velocity.set((v4.x - b.x) * f, (v4.y - b.y) * f, (v4.z - b.z) * f);
-  held.body.quaternion.setFromEuler(0, player.yaw + 1.2 * k, -0.8 * k); if (charging) held.body.quaternion.setFromEuler(0.5 * Math.min(1, chargeT / 0.8), player.yaw, 0, 'YXZ');
+  HQ.setFromEuler(charging ? 0.5 * Math.min(1, chargeT / 0.8) : 0, player.yaw + 1.2 * k, -0.8 * k, 'YXZ'); held.body.quaternion.slerp(HQ, 1 - Math.exp(-(on ? 30 : 12) * dt), held.body.quaternion); // it turns in your hands instead of snapping straight
 }
 
 
@@ -1060,13 +1061,14 @@ function updateTools(dt, now) {
     }
   }
 }
-function poseTool() {
-  const b = Math.sin(player.bob) * 0.012, type = weaponMesh.userData.pose;
-  pivot.scale.setScalar(camera.aspect < 1 ? 0.75 : 1);
-  if (type === 'broom') { pivot.rotation.set(0, Math.sin(broomPhase) * (mouseHeld ? 0.35 : 0.04), 0); pivot.position.set(0.04, b - (mouseHeld ? 0.04 : 0), 0); return; }
-  if (type === 'ext') { pivot.rotation.set(recoil * 0.2, 0, 0); pivot.position.set(camera.aspect < 1 ? 0.2 : 0.4, -0.36 + b, -0.6); return; }
-  if (type === 'ball') { pivot.rotation.set(0, 0, 0); pivot.position.set(0.3, -0.36 + b, -0.6); return; }
-  pivot.rotation.set(recoil * 0.25, 0, 0); pivot.position.set(camera.aspect < 1 ? 0.16 : 0.3, -0.3 + b, -0.5 + recoil * 0.05);
+function poseTool(dt) {
+  const type = weaponMesh.userData.pose, tall = camera.aspect < 1, w = trail(dt), on = mouseHeld && !held && state === 'play', floor = type === 'broom', u = poundArm(), k = floor ? 0.25 : 1; // the broom's head stays on the floor
+  const buzz = on && (W.tool === 'blow' || W.tool === 'foam') ? 0.0035 : 0, back = recoil * (W.tool === 'cannon' ? 2.4 : 1), br = breathe(); // a motor shakes the hands, a cannon throws them back
+  pivot.scale.setScalar(tall ? 0.75 : 1);
+  if (floor) pivot.position.set(0.04, on ? -0.04 : 0, 0); else if (type === 'gun') pivot.position.set(tall ? 0.16 : 0.3, -0.3, -0.5 + back * 0.06); else pivot.position.set(type === 'ball' ? 0.3 : tall ? 0.2 : 0.4, -0.36, -0.6 + back * 0.04);
+  if (type === 'ball') { const s = weaponMesh.visible ? 0 : 1; pivot.position.z -= 0.2 * s; } // the arm follows the ball out
+  pivot.rotation.set((sway.y + br + back * 0.22 + u * 0.5) * k + rand(-1, 1) * buzz, sway.x * 0.5 * k + (floor ? Math.sin(broomPhase) * (on ? 0.35 : 0.04) : 0), (sway.x * 0.8 + w * 0.8) * k);
+  pivot.position.x += sway.x * 0.12 + w + rand(-1, 1) * buzz; pivot.position.y += (Math.abs(w) * 0.8 + br + u * 0.2) * k - bod.dip * 0.35 * k - low * 0.75 + rand(-1, 1) * buzz;
 }
 function spawnBin() {
   if (bin) return; const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)), bx = room.bounds;
@@ -1314,7 +1316,7 @@ function enterCar(car) {
   for (const [x, z] of T.wheels)
     v.addWheel({ radius: T.r, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: T === CAR_TYPES.van ? 34 : T === CAR_TYPES.sports ? 52 : 40, suspensionRestLength: 0.32, frictionSlip: T.slip, dampingRelaxation: 2.4, dampingCompression: 4.5, maxSuspensionForce: 1e6, rollInfluence: 0.02,
       axleLocal: new CANNON.Vec3(-1, 0, 0), chassisConnectionPointLocal: new CANNON.Vec3(x, T.conn, z), maxSuspensionTravel: 0.3, customSlidingRotationalSpeed: -30, useCustomSlidingRotationalSpeed: true });
-  v.addToWorld(world); car.vehicle = v; driving = car; car.alarm?.stop(); car.alarm = null;
+  A.play('door', 0.5, 1.15); startGlide(); v.addToWorld(world); car.vehicle = v; driving = car; car.alarm?.stop(); car.alarm = null;
   if (held) dropHeld(); setHighlight(null);
   engine = A.loopAt('engine', null, 0.35, T.pitch); radio(false); toast(isTouch ? `${T.name}: joystick to drive · Grab to get out` : `${T.name}: W/S drive · A/D steer · Space handbrake · R radio · E get out · V camera`);
   emit('drive');
@@ -1327,7 +1329,7 @@ function radio(next) { // in the car the music becomes a radio: R changes statio
   if (next || station !== 2) toast(`Radio: ${st}`);
 }
 function exitCar(eject) {
-  const car = driving; if (!car) return;
+  const car = driving; if (!car) return; if (!eject) A.play('door', 0.5, 1.15); startGlide();
   car.vehicle.removeFromWorld(world); car.vehicle = null; wheelShapes(car.body, true); driving = null; engine?.stop(); engine = null;
   A.setMusicStyle(opts.gm === 'zen' || room.calm ? 'calm' : 'heavy'); A.setMusic(opts.music, true); // the radio goes off with the engine
   const yaw = carYaw(car), side = eject ? 2.6 : 1.7, x = car.body.position.x + Math.cos(yaw) * side, z = car.body.position.z - Math.sin(yaw) * side;
@@ -1339,7 +1341,7 @@ function updateDriving(dt) {
   let steer = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0) - joy.x;
   thr = Math.max(-1, Math.min(1, thr)); steer = Math.max(-1, Math.min(1, steer));
   const q = b.quaternion, fwd = q.vmult(new CANNON.Vec3(0, 0, 1)), right = q.vmult(new CANNON.Vec3(1, 0, 0)), vf = b.velocity.dot(fwd), vs = b.velocity.dot(right);
-  car.speed = b.velocity.length();
+  car.speed = b.velocity.length(); car.steer = steer;
   const T = car.type, maxF = car.dead ? 0 : T.force * (car.hp > 30 ? 1 : 0.55), hand = keys.Space;
   let force = 0, brake = 0;
   if (thr > 0) force = vf < -1 ? 0 : maxF * thr; else if (thr < 0) { if (vf > 1.2) brake = 60 * -thr; else force = maxF * 0.55 * thr; } else brake = 2;
@@ -1486,7 +1488,7 @@ function ensureAvatar() {
   for (const [key, mat] of [['head', skin], ['torso', shirt], ['armL', shirt], ['armR', shirt], ['legL', jeans], ['legR', jeans]]) { if (!B[key]) continue; const m = new THREE.Mesh(B[key].geo, mat); m.position.copy(B[key].pivot); m.castShadow = true; avatar.add(m); avatar.userData.parts[key] = m; }
   S.outline(avatar, 1.02); scene.add(avatar); return avatar;
 }
-function toggleView() { view = view === 'fp' ? 'tp' : 'fp'; if (view === 'tp') loadHuman(); save.view = view; persist(); toast(view === 'tp' ? 'Third person' : 'First person'); }
+function toggleView() { startGlide(); view = view === 'fp' ? 'tp' : 'fp'; if (view === 'tp') loadHuman(); save.view = view; persist(); toast(view === 'tp' ? 'Third person' : 'First person'); }
 // legs: they turn the way you walk, step in time with the ground, and each foot finds its own height
 const legs = { turn: 0, drop: 0, y: null, off: [0, 0], pace: {}, bones: null }, lq = [0, 1, 2, 3, 4].map(() => new THREE.Quaternion()), lv = [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Vector3());
 function turnBone(b, q) { b.parent.getWorldQuaternion(lq[0]); b.quaternion.premultiply(lq[1].copy(lq[0]).invert().multiply(q).multiply(lq[0])); b.updateWorldMatrix(false, true); } // q: a turn in world space
@@ -1507,10 +1509,10 @@ function measurePace() { // how fast each walk covers ground: the length of a st
 function walkBody(a, y0, dt) {
   if (!legs.bones) measurePace(); const s = Math.sin(player.yaw), c = Math.cos(player.yaw), fwd = -bod.vx * s - bod.vz * c, side = bod.vx * c - bod.vz * s, v = Math.hypot(fwd, side), ease = k => Math.min(1, dt * k);
   let t = v > 0.3 ? -Math.atan2(side, fwd) : 0, back = false; if (Math.abs(t) > 1.75) { back = true; t -= Math.sign(t) * Math.PI; } legs.turn += (t * 0.85 - legs.turn) * ease(9);
-  const name = swingT >= 0 && human.acts.Punch ? 'Punch' : v > 0.35 ? v > 4.2 && !back ? 'Run' : 'Walk' : 'Idle'; humanPlay(name, name === 'Punch' ? 0.08 : 0.2); if (legs.pace[name]) human.cur.setEffectiveTimeScale((back ? -1 : 1) * Math.min(2.6, v / legs.pace[name]));
+  const name = swingT >= 0 && human.acts.Punch ? 'Punch' : v > 0.35 ? v > 4.2 && !back ? 'Run' : 'Walk' : 'Idle'; humanPlay(name, name === 'Punch' ? 0.08 : 0.2); if (name === 'Punch') human.cur.setEffectiveTimeScale(human.cur.getClip().duration / Math.max(0.28, CW.speed)); if (legs.pace[name]) human.cur.setEffectiveTimeScale((back ? -1 : 1) * Math.min(2.6, v / legs.pace[name]));
   const mine = [legs.bones.spine, ...legs.bones.legs.flat()]; for (const b of mine) if (b.userData.pose) b.quaternion.copy(b.userData.pose); // the mixer only writes what changed, so give it back its own pose first
   human.mixer.update(dt); for (const b of mine) (b.userData.pose ||= new THREE.Quaternion()).copy(b.quaternion); if (legs.y === null || Math.abs(legs.y - y0) > 0.6) legs.y = y0; legs.y += (y0 - legs.y) * ease(12);
-  a.position.set(player.x, legs.y, player.z); a.rotation.y = player.yaw + Math.PI + legs.turn; a.updateMatrixWorld(true); turnBone(legs.bones.spine, lq[2].setFromAxisAngle(UP, -legs.turn * 0.7));
+  a.position.set(player.x, legs.y, player.z); a.rotation.y = player.yaw + Math.PI + legs.turn; a.updateMatrixWorld(true); turnBone(legs.bones.spine, lq[2].setFromAxisAngle(UP, -legs.turn * 0.7 + (swingT >= 0 ? windUp(swingT) * 0.55 * (atk !== 'held' && swType === 'left' ? -1 : 1) : 0)));
   const L = legs.bones.legs, want = L.map(([, , f], i) => { const p = f.getWorldPosition(new THREE.Vector3()); let g = y0; if (room.open) { const h = surfaceHit(new THREE.Vector3(p.x, y0 + 0.5, p.z), DOWN, 1); g = h ? Math.max(y0 - 0.32, Math.min(y0 + 0.32, h.point.y)) : y0; } legs.off[i] += (g - legs.y - legs.off[i]) * ease(16); return p; });
   const low = Math.min(0, ...legs.off) - bod.crouch * 0.36; legs.drop += (low - legs.drop) * ease(12); a.position.y += legs.drop; a.updateMatrixWorld(true);
   L.forEach((b, i) => { want[i].y += legs.off[i]; if (Math.abs(legs.off[i] - legs.drop) > 0.004) reach(...b, want[i]); });
@@ -1934,12 +1936,14 @@ function updatePet(dt, now) {
       const nx = P.x + Math.sin(P.yaw) * sp * dt, nz = P.z + Math.cos(P.yaw) * sp * dt;
       if (!petBlocked(nx, nz, P.mode === 'run' ? P.hide?.obstacle : null)) { P.x = nx; P.z = nz; } else { P.mode = 'idle'; P.until = now + 600; } } }
   if (P.mode === 'hide' && now > P.until) { P.mode = 'idle'; P.until = now + 800; }
-  P.phase += dt * (moving ? (P.mode === 'run' ? 22 : 11) : 0);
-  P.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(P.phase + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.6 : 0; });
-  const crouch = P.mode === 'hide' ? 0.6 : 1, happy = now < P.happy;
-  P.g.position.set(P.x, moving ? Math.abs(Math.sin(P.phase)) * 0.015 : 0, P.z); P.g.rotation.y = P.yaw; P.g.scale.y = crouch;
+  const run = P.mode === 'run', near = Math.hypot(player.x - P.x, player.z - P.z) < 3.2, to = (k, v, r) => P[k] = (P[k] || 0) + (v - (P[k] || 0)) * Math.min(1, dt * r);
+  if (moving) P.still = now; const gait = to('gait', moving ? run ? 1.5 : 1 : 0, 9), sit = to('sit', P.mode === 'idle' && now - (P.still || 0) > 1100 ? 1 : 0, 5), duck = to('duck', P.mode === 'hide' ? 1 : 0, 8), s = P.dog ? 1.45 : 1; P.phase += dt * (run ? 22 : 11) * Math.min(1, gait * 2);
+  P.legs.forEach((l, i) => { l.rotation.x = Math.sin(P.phase + (run ? (i < 2 ? 0 : 2.4) + i * 0.25 : i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 * gait + sit * (i < 2 ? 0.42 : -1.15); }); // a trot in diagonal pairs, a gallop front then back
+  const happy = now < P.happy;
+  P.g.position.set(P.x, Math.abs(Math.sin(P.phase)) * 0.018 * gait * gait - 0.035 * s * sit, P.z); P.g.rotation.set(-0.42 * sit + (run ? Math.sin(P.phase + 0.8) * 0.1 : 0), P.yaw, 0, 'YXZ'); P.g.scale.y = 1 - 0.4 * duck + Math.sin(now * (run ? 0.012 : 0.004)) * 0.012;
   P.tail.rotation.z = P.dog ? Math.sin(now * (happy ? 0.03 : 0.008)) * (happy ? 0.8 : 0.3) : Math.sin(now * 0.002) * 0.4;
-  P.head.rotation.x = P.mode === 'hide' ? 0.4 : happy ? -0.2 : Math.sin(now * 0.001) * 0.1;
+  let look = near && !run ? Math.atan2(player.x - P.x, player.z - P.z) - P.yaw : Math.sin(now * 0.0007) * 0.5 * (moving ? 0.2 : 1); look = Math.atan2(Math.sin(look), Math.cos(look)); P.head.rotation.order = 'YXZ';
+  P.head.rotation.y = to('look', Math.abs(look) > 1.9 ? 0 : Math.max(-1.1, Math.min(1.1, look)), 5); P.head.rotation.x = to('nod', P.mode === 'hide' ? 0.4 : (happy ? -0.2 : near ? -0.35 : Math.sin(now * 0.001) * 0.1) + 0.42 * sit, 5); // it looks up at you when you're close
 }
 
 // ---------- Silly physics: bouncy everything, big chunks, cartoon noises (lobby toggle)
@@ -2591,7 +2595,7 @@ function gearFrame(dt, now) {
     cine(...brief); const up = ease((t - 0.35) / 1.5); R.door.position.y = up * R.doorH * 0.985; R.day.intensity = R.dayMax * up; if (!g.armed) { for (const side of [-1, 1]) arms.hold(side, hc.set(side * (0.2 - 0.12 * ease(Math.sin(Math.min(1, t / 0.9) * Math.PI))), -0.22 + breathe(), -0.44), ha.set(-side * 0.35, 0.9, -0.35), 0.009, 'fist', dt, hb.set(side * 0.18, -0.55, 1)); once(0.45, () => A.play('punch', 0.3, 1.3)); } // bare hands: knuckles together
     once(0.3, () => A.play('shutter', 0.6)); if (t > 3.1 || g.z < R.zf + 0.15) g.done();
   }
-  if (g.armed) { pivot.visible = true; W.hands ? poseHands() : poseWeapon(); g.slide = Math.min(1, g.slide + dt / 0.55); if (g.slide < 1) { const q = ease(g.slide); pivot.position.lerpVectors(g.p0, hc.copy(pivot.position), q); pivot.quaternion.copy(g.q0.clone().slerp(pivot.quaternion, q)); } updateArms(dt); }
+  if (g.armed) { pivot.visible = true; W.hands ? poseHands() : poseWeapon(dt); g.slide = Math.min(1, g.slide + dt / 0.55); if (g.slide < 1) { const q = ease(g.slide); pivot.position.lerpVectors(g.p0, hc.copy(pivot.position), q); pivot.quaternion.copy(g.q0.clone().slerp(pivot.quaternion, q)); } updateArms(dt); }
   S.render(R.scene, camera, now / 1000);
 }
 
@@ -2955,25 +2959,33 @@ function poseHands() {
   pivot.position.set(0, 0, 0); pivot.rotation.set(0, 0, 0); pivot.scale.setScalar(1);
   leg.visible = j > 0; leg.position.set(0.1, -0.62 + 0.34 * j, 0.2 - 0.12 * j); leg.rotation.set(1.3 * j, 0, 0);
 }
-function poseWeapon() {
-  if (W.tool) return poseTool();
+// what you hold drags behind your view, rides your steps and drops out of sight while your hands are full
+function trail(dt) {
+  const hv = W.heavy || W.tool ? 1.5 : 1, k = Math.pow(0.86, dt * 60);
+  const dy = Math.max(-0.2, Math.min(0.2, player.yaw - (sway.yaw ?? player.yaw))), dp = Math.max(-0.2, Math.min(0.2, player.pitch - (sway.pitch ?? player.pitch))); sway.yaw = player.yaw; sway.pitch = player.pitch; sway.x = sway.x * k + dy * 0.5 * hv; sway.y = sway.y * k - dp * 0.4 * hv;
+  low += ((held || throwT < 0.3 ? 1 : 0) - low) * (1 - Math.pow(0.78, dt * 60)); return Math.sin(player.bob) * (0.013 + 0.012 * bod.run);
+}
+// a ground pound: arms go up with the jump (1), slam down with it (-0.6), then settle
+const poundArm = () => { const t = (performance.now() - poundT + 1500) / 1000; return t < 0 || t > 0.85 ? 0 : t < 0.26 ? ease(t / 0.26) : t < 0.38 ? 1 - 1.6 * ((t - 0.26) / 0.12) ** 2 : -0.6 * (1 - ease((t - 0.38) / 0.47)); };
+function poseWeapon(dt) {
+  if (W.tool) return poseTool(dt);
   const tall = camera.aspect < 1, on = swingT >= 0 && atk === 'swing' && swFrom;
   IDLE.q = IDLEQ[+tall]; IDLE.p.set(tall ? 0.09 : Math.min(0.4, camera.aspect * 0.21), -0.49, -0.6);
   if (on) { swingPose(swType, Math.min(1, swingT), swFrom, IDLE, bounce, POSE); if (tall) POSE.p.x *= 0.5; } else { POSE.p.copy(IDLE.p); POSE.q.copy(IDLE.q); }
   if (swingHold > 0.12 && !hitDone) { const k = Math.min(1, (swingHold - 0.12) / 0.55); POSE.p.z += 0.07 * k; POSE.p.x += (swType === 'left' ? -0.04 : 0.04) * k; POSE.p.y += 0.03 * k + rand(-1, 1) * 0.003 * k; } // coiled up, muscles shaking
-  const w = Math.sin(player.bob) * (0.013 + 0.012 * bod.run), hv = W.heavy ? 1.5 : 1, calm = on ? 0.3 : 1;
-  const dy = Math.max(-0.2, Math.min(0.2, player.yaw - (sway.yaw ?? player.yaw))), dp = Math.max(-0.2, Math.min(0.2, player.pitch - (sway.pitch ?? player.pitch))); sway.yaw = player.yaw; sway.pitch = player.pitch; sway.x = sway.x * 0.86 + dy * 0.5 * hv; sway.y = sway.y * 0.86 - dp * 0.4 * hv;
+  const calm = on ? 0.3 : 1, w = trail(dt);
   const J = jolt * Math.exp(-11 * joltT) * Math.sin(joltT * 62 + 0.6); // the shock runs back up the handle
   wob.setFromEuler(wobE.set(sway.y * calm + J * 0.2 + breathe() * calm, sway.x * 0.4 * calm, sway.x * calm + J * 0.13 + w * 0.8 * calm));
   pivot.scale.setScalar(tall ? 0.7 : 1); pivot.quaternion.copy(wob).multiply(POSE.q); if (opts.weapon === 'pan') pivot.quaternion.multiply(TWIST);
-  low += ((held || throwT < 0.3 ? 1 : 0) - low) * 0.22; // tucked away while your hands are full
   pivot.position.copy(POSE.p); pivot.position.x += sway.x * 0.12 + w * calm; pivot.position.y += (Math.abs(w) * 0.8 + breathe()) * calm - bod.dip * 0.35 - low * 0.75; pivot.position.z += Math.abs(J) * 0.05;
+  const u = poundArm(); if (u) { pivot.position.y += u * 0.26; pivot.quaternion.premultiply(wob.setFromEuler(wobE.set(u > 0 ? u * 0.55 : u * 1.5, 0, 0))); }
 }
 let low = 0;
 const hc = new THREE.Vector3(), ha = new THREE.Vector3(), hb = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 // put both hands where they should be: on the handle, on what you carry, or up in a guard
 function updateArms(dt) {
-  if (!arms) return; arms.group.visible = pivot.visible && (state === 'play' || !!gear); if (!arms.group.visible) return;
+  if (!arms) return; const seat = !!driving && view === 'fp' && state === 'play' && !vr.on; if (cab) cab.visible = seat; arms.group.scale.setScalar(seat ? CAB : 1); if (seat) return steerArms(dt);
+  arms.group.visible = pivot.visible && (state === 'play' || !!gear); if (!arms.group.visible) return;
   const b = Math.sin(player.bob) * (0.014 + 0.016 * bod.run), br = breathe(), t = swingT < 0 ? 0 : swingT, j = swingT >= 0 && W.hands && !held ? jab(t) : 0, nx = camera.aspect < 1 ? 0.13 : 0.24;
   const rest = side => { // hanging loose at your side, swinging a little as you walk
     const s = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, t) * Math.PI) : 0; hc.set(side * (0.31 + 0.05 * s), -0.36 + br - bod.dip * 0.3 + side * b * 0.6 + 0.06 * s, -0.5 + side * b + 0.08 * s); arms.hold(side, hc, ha.set(side * -0.35, 0.75, -0.55), 0.034, 'rest', dt); };
@@ -2988,7 +3000,7 @@ function updateArms(dt) {
   if (W.hands) {
     for (const side of [-1, 1]) { const me = atk === 'punch' && fistSide === side;
       if (side > 0 && atk === 'slap' && j > 0) { hc.set(0.42 - 0.72 * j, -0.12 + 0.05 * j, -0.5 - 0.14 * j); arms.hold(1, hc, ha.set(-0.5 + 0.5 * j, 0.5, 0.75), 0.16, 'slap', dt * 3, hb.set(0.35, -1, 0.35)); continue; }
-      const k = me ? j : 0; hc.set(side * (nx - 0.03 - 0.16 * k), -0.2 + 0.13 * k + br + side * b * 0.7 - bod.dip * 0.3, -0.42 - 0.34 * k + (j && !me ? 0.05 * j : 0)); // guard up; the punching fist turns palm-down as it lands
+      const k = me ? j : 0; hc.set(side * (nx - 0.03 - 0.16 * k), -0.2 + 0.13 * k + poundArm() * 0.24 + br + side * b * 0.7 - bod.dip * 0.3, -0.42 - 0.34 * k + (j && !me ? 0.05 * j : 0)); // guard up; the punching fist turns palm-down as it lands
       arms.hold(side, hc, ha.set(-side * (0.35 + 0.9 * k), 0.9 * (1 - k) + 0.05, -0.35 * (1 - k)), 0.009, 'fist', dt, hb.set(side * 0.18, -0.45 * (1 - k) - 0.1, 1)); }
     return;
   }
@@ -2997,6 +3009,15 @@ function updateArms(dt) {
     if (Array.isArray(q)) { arms.hold(side, hc.set(...q[0]).applyMatrix4(pivot.matrix), ha.set(...q[1]).applyQuaternion(pivot.quaternion), q[2] * pivot.scale.x, opts.weapon, dt); continue; }
     let y = q; if (side > 0 && g.slide && swingT >= 0 && atk === 'swing') y += g.slide * (t < 0.18 ? t / 0.18 : t < 0.4 ? 1 - Math.pow((t - 0.18) / 0.22, 1.5) * 1.35 : t < 0.62 ? -0.35 : -0.35 * (1 - (t - 0.62) / 0.38)); // heavy heads: the top hand chokes up to lift, then slides down into the blow
     arms.hold(side, hc.set(0, y, 0).applyMatrix4(pivot.matrix), ha.copy(UP).applyQuaternion(pivot.quaternion), g.r * pivot.scale.x, opts.weapon, dt); }
+}
+// behind the wheel: both hands on the rim, turning with it
+let cab = null, wheel = null, rim = 0; const CAB = 0.3; // drawn small and close to the eye: it looks the same, but the car's own body never cuts through it
+function steerArms(dt) {
+  if (cab?.parent !== camera) { const dark = S.mat('plastic', 0x17171b), add = (geo, m) => { const o = new THREE.Mesh(geo, m); wheel.add(o); return o; }; wheel = new THREE.Group(); cab = new THREE.Group(); cab.scale.setScalar(CAB); cab.add(wheel); camera.add(cab);
+    const dash = new THREE.Mesh(softBox(2.5, 1.5, 0.5, 0.06), S.mat('plastic', 0x1d1d22)); dash.position.set(0.2, -1.12, -0.96); dash.rotation.x = 0.1; cab.add(dash); const hood = new THREE.Mesh(softBox(0.42, 0.12, 0.3, 0.05), dark); hood.position.set(0, -0.37, -0.85); cab.add(hood);
+    add(new THREE.TorusGeometry(0.19, 0.0165, 12, 48), dark); add(new THREE.CylinderGeometry(0.055, 0.065, 0.03, 24).rotateX(Math.PI / 2), dark); for (const a of [0, Math.PI, -Math.PI / 2]) { const b = add(new THREE.BoxGeometry(0.15, 0.028, 0.012), S.mat('metal', 0x8a8f98)); b.position.set(Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0); b.rotation.z = a; } wheel.position.set(0, -0.3, -0.52); }
+  rim += ((driving.steer || 0) * 1.25 - rim) * Math.min(1, dt * 7); wheel.rotation.set(-0.42, 0, rim, 'XYZ'); wheel.position.y = -0.3 + rand(-1, 1) * 0.0006 * Math.min(6, driving.speed); wheel.updateMatrix(); arms.group.visible = true; // the road comes up through the rim
+  for (const side of [-1, 1]) { const a = side > 0 ? 0.3 : Math.PI - 0.3; hc.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0).applyMatrix4(wheel.matrix); ha.set(-Math.sin(a) * side, Math.cos(a) * side, 0).applyQuaternion(wheel.quaternion); arms.hold(side, hc, ha, 0.0165, 'wheel', dt); }
 }
 // your own weight: footfalls, leaning into a strafe, knees bending when you land, crouching, getting out of breath
 function updateBody(dt) {
@@ -3008,6 +3029,13 @@ function updateBody(dt) {
   const was = Math.sin(breathT); breathT += dt * (1.5 + 4.2 * bod.effort); const is = Math.sin(breathT); if (bod.effort > 0.5 && !room.zen) { if (was < 0 && is >= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, true); if (was > 0 && is <= 0) A.SFX.breath((bod.effort - 0.4) * 1.3, false); }
 }
 
+// getting in and out of a car or changing the view: the camera travels there
+const glide = { t: 1, p: new THREE.Vector3(), q: new THREE.Quaternion(), p1: new THREE.Vector3(), q1: new THREE.Quaternion() }; let rush = 0;
+const startGlide = () => { if (calm || vr.on || state !== 'play') return; glide.t = 0; glide.p.copy(glide.p1); glide.q.copy(glide.q1); };
+function glideView(cam, dt) {
+  if (glide.t < 1 && state === 'play' && glide.p.distanceTo(cam.position) < 14) { glide.t = Math.min(1, glide.t + dt / 0.6); const k = ease(glide.t); cam.position.lerpVectors(glide.p, cam.position, k).y += Math.sin(k * Math.PI) * 0.22; cam.quaternion.slerpQuaternions(glide.q, cam.quaternion, k); } else glide.t = 1;
+  glide.p1.copy(cam.position); glide.q1.copy(cam.quaternion);
+}
 let last = performance.now(), orbit = 0;
 function frame(now) {
   if (!scene) return;
@@ -3035,7 +3063,7 @@ function frame(now) {
     smokeT += rdt; if (smokeT > 0.22) { smokeT = 0;
       for (const it of I.list) if (it.smoking && !it.dead) puff(it.body.position, 0x55555a, 1, 0.3, 0.7, 0.35);
       smokers = smokers.filter(k => { puff(k.p, 0x4a4a50, 1, 0.35, 0.8, 0.4); return now < k.until; }); }
-    updateBody(rdt); W.hands ? poseHands() : poseWeapon();
+    updateBody(rdt); W.hands ? poseHands() : poseWeapon(rdt);
     const fu = figure && figure.update(dt);
     if (fu) banner(fu === 'boss' ? 'Boss sculpture!' : 'New sculpture');
     if (!tut && now > goldenAt) { goldenAt = now + rand(14000, 22000); makeGolden(); }
@@ -3067,10 +3095,11 @@ function frame(now) {
   }
   if (state === 'play' && finale?.p) watchCamera();
   else if (state === 'play') {
-    if (!vr.on) { const m = save.set.shake ? 1 : 0, run = 1 + 0.7 * bod.run, sd = Math.sin(player.bob) * 0.013 * run * m, sw = swingT >= 0 && atk === 'swing' ? Math.sin(Math.min(1, swingT) * Math.PI) * m * (W.heavy ? 1.6 : 1) : 0; // the whole body goes into a swing
-      camera.position.set(player.x + Math.cos(player.yaw) * sd, 1.65 - 0.68 * bod.crouch - bod.dip * m + floorY + (Math.sin(player.bob * 2) * 0.02 * run + breathe() * 0.6) * (m || 0.5) + poundY() + jumpY(), player.z - Math.sin(player.yaw) * sd);
-      camera.rotation.set(player.pitch + (kick + (swType === 'over' ? -0.014 : swType === 'up' ? 0.014 : 0) * sw) * m, player.yaw + (swType === 'right' ? 0.012 : swType === 'left' ? -0.012 : 0) * sw, (bod.lean + Math.sin(player.bob) * 0.003 * run + (swType === 'right' ? 0.014 : swType === 'left' ? -0.014 : 0) * sw) * m);
-      const fov = viewFov() + 4.5 * bod.run * m; if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); } } pivot.visible = !driving && !vr.on;
+    if (!vr.on) { const m = save.set.shake ? 1 : 0, run = 1 + 0.7 * bod.run, sd = Math.sin(player.bob) * 0.013 * run * m, sw = swingT >= 0 && (atk === 'swing' || atk === 'held') ? windUp(swingT) * m * (W.heavy ? 1.7 : 1.1) : 0, turned = atk === 'held' ? 'right' : swType; // the whole body coils, then goes into the swing
+      const hit = swingT >= 0 && W.hands && !held ? jab(Math.min(1, swingT)) * m : 0, fist = atk === 'kick' ? 0 : atk === 'slap' ? 1 : fistSide, lunge = hit * (atk === 'kick' ? -0.05 : 0.06); // a shoulder behind a punch, a lean back for a kick
+      camera.position.set(player.x + Math.cos(player.yaw) * sd - Math.sin(player.yaw) * lunge, 1.65 - 0.68 * bod.crouch - bod.dip * m + floorY + (Math.sin(player.bob * 2) * 0.02 * run + breathe() * 0.6) * (m || 0.5) + poundY() + jumpY(), player.z - Math.sin(player.yaw) * sd - Math.cos(player.yaw) * lunge);
+      camera.rotation.set(player.pitch + (kick + (turned === 'over' ? -0.02 : turned === 'up' ? 0.02 : 0) * sw) * m + (atk === 'kick' ? 0.045 * hit : 0) + poundArm() * 0.05 * m, player.yaw + (turned === 'right' ? 0.018 : turned === 'left' ? -0.018 : 0) * sw + fist * 0.02 * hit, (bod.lean + Math.sin(player.bob) * 0.003 * run + (turned === 'right' ? 0.02 : turned === 'left' ? -0.02 : 0) * sw) * m + fist * 0.022 * hit);
+      rush += ((driving ? Math.min(1, driving.speed / 26) ** 1.5 : 0) - rush) * Math.min(1, rdt * 3); const fov = viewFov() + (4.5 * bod.run * (driving ? 0 : 1) + 13 * rush) * m; if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); } if (tpCam && Math.abs(tpCam.fov - fov) > 0.02) { tpCam.fov = fov; tpCam.updateProjectionMatrix(); } } pivot.visible = !driving && !vr.on;
     if (driving) cockpitCamera();
     kick *= Math.pow(0.0005, rdt);
   } else if (tour) { pivot.visible = false; tourFrame(rdt); } else if (!vr.on) {
@@ -3104,7 +3133,7 @@ function frame(now) {
   }
   showAch(now);
   A.listener(camera.getWorldPosition(v4), camera.getWorldDirection(v2)); A.setMuffle(state === 'play' && (now < slowUntil || now < deafUntil));
-  const rc = viewCamera(rdt); rc.getWorldPosition(lens);
+  const rc = viewCamera(rdt); glideView(rc, rdt); rc.getWorldPosition(lens);
   updateArms(rdt); swingBlur(rc); if (state === 'play') drawMinimap(now);
   if (vr.on) renderer.render(scene, camera); else S.render(scene, rc, t);
 }

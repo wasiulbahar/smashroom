@@ -143,3 +143,7 @@ export function swingPose(type, t, from, idle, back, out) {
   if (t < 0.62) return mix(h, end, ease((t - 0.4) / 0.22), out);
   return mix(end, idle, step(0, 1, (t - 0.62) / 0.38), out);
 }
+// how far the body has turned into a blow, over the same 0..1 (contact at 0.4): coiled back, through, settling
+export const windUp = t => t <= 0 || t >= 1 ? 0 : t < 0.18 ? -0.45 * step(0, 0.18, t) : t < 0.5 ? -0.45 + 1.45 * step(0.18, 0.5, t) : 1 - step(0.5, 1, t);
+// swinging a carried thing: -0.4 drawn back, 0.4 in front of you at contact, 1 across the body, then home
+export const carryArc = t => t <= 0 || t >= 1 ? 0 : t < 0.18 ? -0.4 * step(0, 0.18, t) : t < 0.4 ? -0.4 + 0.8 * Math.pow((t - 0.18) / 0.22, 1.6) : t < 0.6 ? 0.4 + 0.6 * (1 - Math.pow(1 - (t - 0.4) / 0.2, 2)) : 1 - step(0.6, 1, t);

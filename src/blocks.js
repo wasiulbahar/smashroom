@@ -2,8 +2,8 @@
 // A building picks a kind (brick, stone, flats, office, tower), gets its floors, and the kind's rules hang the parts on it.
 // Parts are one box and one cylinder shape drawn thousands of times in batches, one batch per city block, and only blocks near you are drawn.
 import * as THREE from 'three';
-import { canvasTex } from './style.js?v=44';
-import { foliage } from './props.js?v=44';
+import { canvasTex } from './style.js?v=45';
+import { foliage } from './props.js?v=45';
 
 const rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)], FL = 3.2, WALK = 0.15;
 

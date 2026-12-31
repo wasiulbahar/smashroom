@@ -1,9 +1,9 @@
 // Breakable things: definitions, spawning, shattering.
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { canvasTex, grounded } from './style.js?v=44';
-import { itemModel, fitInto } from './models.js?v=44';
-import { softBox } from './props.js?v=44';
+import { canvasTex, grounded } from './style.js?v=45';
+import { itemModel, fitInto } from './models.js?v=45';
+import { softBox } from './props.js?v=45';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
